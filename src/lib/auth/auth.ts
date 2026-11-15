@@ -7,7 +7,10 @@ import {
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "@/lib/auth/send-auth-email";
-
+const isLocal =
+  !process.env.DB_HOST ||
+  process.env.DB_HOST === "localhost" ||
+  process.env.DB_HOST === "127.0.0.1";
 const pool = new Pool({
   host: process.env.DB_HOST || "localhost",
   port: parseInt(process.env.DB_PORT || "5432", 10),
@@ -17,9 +20,7 @@ const pool = new Pool({
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 2000,
-  ssl: {
-    rejectUnauthorized: false, // Bắt buộc cho Render PostgreSQL
-  },
+  ssl: isLocal ? false : { rejectUnauthorized: false },
 });
 
 function getAppUrl(): string {
