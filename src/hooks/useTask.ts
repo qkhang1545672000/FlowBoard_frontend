@@ -3,6 +3,7 @@ import { Column, createTask, Task } from "@/types/column";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSocket } from "./useSocket";
 import { TaskPriority } from "@/types";
+import { date } from "zod";
 
 export const useCreateTask = (boardId: string) => {
   const queryClient = useQueryClient();
@@ -10,21 +11,69 @@ export const useCreateTask = (boardId: string) => {
 
   return useMutation({
     mutationFn: (data: createTask) => taskService.createTask(data),
+
+    // 🚀 BƯỚC 1: CẬP NHẬT LẠC QUAN (Chạy TRƯỚC KHI request gửi đi)
+    onMutate: async (newTaskData) => {
+      // Hủy mọi tiến trình refetch đang chạy để không làm ghi đè dữ liệu lạc quan của chúng ta
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Lấy snapshot dữ liệu cũ trước khi thay đổi (để phòng hờ có lỗi thì rollback lại)
+      const previousBoard = queryClient.getQueryData(["board", boardId]);
+
+      // Tạm thời tự "chế" ra một task giả lập để chèn ngay vào cache của board
+      queryClient.setQueryData(["board", boardId], (old: any) => {
+        if (!old) return old;
+
+        // Tạo một task tạm thời với ID giả (ví dụ dùng Date.now())
+        const optimisticTask: Task = {
+          id: `temp-${Date.now()}`, // Tạo ID tạm thời
+          title: newTaskData.title, // Lấy tiêu đề từ dữ liệu người dùng nhập
+          columnId: newTaskData.columnId, // ID cột chứa task
+          position: 1000, // Vị trí (có thể gán mặc định nếu thiếu)
+          priority: newTaskData.priority ?? TaskPriority.MEDIUM, // Độ ưu tiên mặc định
+          description: newTaskData?.description ?? "", // Mô tả (nếu có)
+          dueDate: newTaskData.dueDate
+            ? new Date(newTaskData.dueDate).toISOString()
+            : undefined, // Ngày hết hạn
+          startDate: new Date().toISOString(), // Ngày bắt đầu
+          isCompleted: false, // Trạng thái hoàn thành mặc định
+          labels: [], // Danh sách nhãn tạm thời
+          members: [],
+          progress: 0,
+          timeRemaining: "0",
+          createdAt: "0",
+        };
+
+        // Tìm cột tương ứng và nhét task tạm vào mảng tasks của cột đó
+        return {
+          ...old,
+          columns: old.columns.map((col: any) =>
+            col.id === newTaskData.columnId
+              ? { ...col, tasks: [...col.tasks, optimisticTask] }
+              : col,
+          ),
+        };
+      });
+
+      // Trả về context chứa dữ liệu cũ để dùng nếu có lỗi xảy ra
+      return { previousBoard };
+    },
+
+    // ❌ BƯỚC 2: NẾU LỖI THÌ "QUAY XE" (Rollback lại dữ liệu cũ)
+    onError: (err, newTaskData, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    // ✅ BƯỚC 3: KHI THÀNH CÔNG HOẶC THẤT BÌNH THÌ LUÔN SYNC LẠI VỚI SERVER
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+      queryClient.invalidateQueries({ queryKey: ["activity-logs", { boardId }] });
+    },
+
     onSuccess: (newTask: Task) => {
-      console.log("newTask:", newTask);
-
-      // 1. Refetch lại dữ liệu Board hiện tại
-      queryClient.invalidateQueries({
-        queryKey: ["board", boardId],
-      });
-
-      // 2. Tự động invalidate lại danh sách Activity Logs của board này
-      // Giúp component hiển thị lịch sử tự động cập nhật ngay dòng log "CREATED_TASK" vừa phát sinh
-      queryClient.invalidateQueries({
-        queryKey: ["activity-logs", { boardId }],
-      });
-
-      // 3. Phát socket realtime nếu có
+      // Phát socket realtime như bình thường
       if (socket && boardId) {
         socket.emit("create-task", {
           boardId,
