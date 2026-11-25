@@ -7,9 +7,11 @@ import UserAvatar from "../ui/UserAvatar";
 import { UserProfileMenu } from "./user-profile-menu";
 import WorkspaceNotificationPopover from "../Notification/NotificationPopover";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useNotifications } from "@/hooks/useNotifications";
 
 const HeaderIndex = () => {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const { data: notifications = [], isLoading } = useNotifications();
   const [mounted, setMounted] = useState(false); // Thêm trạng thái kiểm tra đã mount hay chưa
   const bellRef = useRef<HTMLButtonElement>(null);
   const user = useAuthStore((state) => state.user);
@@ -24,7 +26,7 @@ const HeaderIndex = () => {
   }, []);
 
   // Số lượng thông báo chưa đọc
-  const unreadCount = 2;
+  const unreadCount = notifications.filter((item) => item.unread).length;
 
   const handleToggleNotification = () => {
     if (!isNotifOpen && bellRef.current) {

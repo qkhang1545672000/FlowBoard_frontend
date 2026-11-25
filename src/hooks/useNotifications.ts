@@ -8,21 +8,82 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { NotificationItem } from "@/components/Notification/Notification";
 import { toast } from "sonner";
 import { useEffect, useRef } from "react";
+const showNotificationToast = (
+  n: NotificationItem,
+  description: string,
+  onDismiss: () => void,
+) => {
+  const baseOptions = {
+    id: n.id,
+    description,
+    duration: Infinity,
+    closeButton: true,
+    onDismiss,
+  };
 
+  switch (n.type) {
+    case "invite":
+      // Màu vàng / amber nổi bật cho lời mời
+      toast.warning(n.title, {
+        ...baseOptions,
+        className: "!bg-amber-950/90 !border-amber-500/50 !text-amber-100",
+      });
+      break;
+
+    case "chat":
+      // Màu xanh sky cho tin nhắn
+      toast.info(n.title, {
+        ...baseOptions,
+        className: "!bg-sky-950/90 !border-sky-500/50 !text-sky-100",
+      });
+      break;
+
+    case "workspace":
+      // Màu indigo cho hoạt động workspace
+      toast.info(n.title, {
+        ...baseOptions,
+        className: "!bg-indigo-950/90 !border-indigo-500/50 !text-indigo-100",
+      });
+      break;
+
+    case "task":
+      // Màu cam / amber cho task
+      toast.warning(n.title, {
+        ...baseOptions,
+        className: "!bg-orange-950/90 !border-orange-500/50 !text-orange-100",
+      });
+      break;
+
+    case "system":
+      // Màu tím cho thông báo hệ thống
+      toast(n.title, {
+        ...baseOptions,
+        className: "!bg-purple-950/90 !border-purple-500/50 !text-purple-100",
+      });
+      break;
+
+    case "activity":
+    default:
+      toast.success(n.title, {
+        ...baseOptions,
+        className: "!bg-emerald-950/90 !border-emerald-500/50 !text-emerald-100",
+      });
+      break;
+  }
+};
 // 1. Hook Query lấy danh sách thông báo
 export const useNotifications = () => {
   const user = useAuthStore((state) => state.user);
   const knownNotificationIds = useRef<Set<string>>(new Set());
   const isInitialMount = useRef(true);
 
-  // Khởi tạo mutation markAsRead để dùng khi bấm nút X trên toast
   const { mutate: markAsRead } = useMarkAsRead();
 
   const query = useQuery<NotificationItem[]>({
     queryKey: ["notifications"],
     queryFn: notificationService.getNotifications,
     enabled: !!user?.id,
-    refetchInterval: 10000, // Polling mỗi 10 giây
+    refetchInterval: 10000,
   });
 
   const { data: notifications = [] } = query;
@@ -30,22 +91,13 @@ export const useNotifications = () => {
   useEffect(() => {
     if (notifications.length === 0) return;
 
-    // Lọc ra các thông báo chưa đọc
     const unreadList = notifications.filter((n) => n.unread);
-
+    console.log("sdfsdfunRead", unreadList);
     if (isInitialMount.current) {
-      // 🚀 LẦN ĐẦU VÀO TRANG / F5: Hiện tối đa 3 thông báo chưa đọc gần nhất
       unreadList.slice(0, 3).forEach((n, index) => {
         setTimeout(() => {
-          toast.success(n.title, {
-            description: "Bạn có thông báo chưa đọc",
-            duration: Infinity, // Giữ toast không tự mất nếu muốn người dùng chủ động bấm
-            closeButton: true, // Hiển thị nút X
-
-            // 🎯 Khi người dùng bấm nút X (onDismiss), tự động gọi hàm markAsRead đã viết ở trên
-            onDismiss: () => {
-              markAsRead(n.id);
-            },
+          showNotificationToast(n, "Bạn có thông báo chưa đọc", () => {
+            markAsRead(n.id);
           });
         }, index * 400);
       });
@@ -55,19 +107,13 @@ export const useNotifications = () => {
       return;
     }
 
-    // ⚡ CÁC LẦN POLLING SAU (Real-time khi đang mở web)
     notifications.forEach((n) => {
       if (!knownNotificationIds.current.has(n.id)) {
         knownNotificationIds.current.add(n.id);
 
         if (n.unread) {
-          toast.success(n.title, {
-            description: "Bạn có hoạt động mới trong Workspace",
-            duration: Infinity,
-            closeButton: true,
-            onDismiss: () => {
-              markAsRead(n.id);
-            },
+          showNotificationToast(n, "Bạn có hoạt động mới trong Workspace", () => {
+            markAsRead(n.id);
           });
         }
       }

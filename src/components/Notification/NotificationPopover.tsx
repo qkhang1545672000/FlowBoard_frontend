@@ -11,6 +11,7 @@ import {
   useAcceptInvitation,
 } from "@/hooks/useNotifications";
 import { toast } from "sonner";
+import NavigationNotification from "./navigationNotification";
 
 interface Props {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export default function WorkspaceNotificationPopover({
   const { mutate: markAsRead } = useMarkAsRead();
   const { mutate: markAllAsRead } = useMarkAllAsRead();
   const { mutate: acceptInvitation } = useAcceptInvitation();
+  const unreadCount = notifications.filter((item) => item.unread === false).length;
 
   if (!isOpen) return null;
 
@@ -40,8 +42,6 @@ export default function WorkspaceNotificationPopover({
     if (activeTab === "unread") return n.unread;
     return true;
   });
-
-  const unreadCount = notifications.filter((n) => n.unread).length;
 
   return createPortal(
     <>
@@ -61,7 +61,7 @@ export default function WorkspaceNotificationPopover({
             <span className="font-semibold text-slate-200">Thông báo Workspace</span>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.5 bg-indigo-500/20 text-indigo-400 text-[10px] font-bold rounded-full">
-                {unreadCount} mới
+                {unreadCount}
               </span>
             )}
           </div>
@@ -115,7 +115,7 @@ export default function WorkspaceNotificationPopover({
             </div>
           ) : filteredNotifications.length > 0 ? (
             filteredNotifications.map((item) => (
-              <NotificationCard
+              <NavigationNotification
                 key={item.id}
                 item={item}
                 onMarkAsRead={() => markAsRead(item.id)}

@@ -54,3 +54,10 @@ export interface WorkspaceMember {
   joinedAt: string;
   user: User;
 }
+
+export enum InvitationStatus {
+  PENDING = "PENDING",
+  ACCEPTED = "ACCEPTED",
+  DECLINED = "DECLINED",
+  EXPIRED = "EXPIRED",
+}

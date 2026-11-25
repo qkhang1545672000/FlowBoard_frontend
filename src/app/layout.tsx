@@ -40,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             position="top-right"
             richColors
             closeButton
+            visibleToasts={1}
             duration={1000} // Thời gian tự biến mất (4000ms = 4 giây). Nếu muốn dài hơn có thể đổi thành 6000
           />
         </QueryProvider>

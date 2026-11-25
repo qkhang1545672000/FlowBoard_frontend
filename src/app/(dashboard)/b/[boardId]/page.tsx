@@ -48,7 +48,31 @@ import { BoardVisibility } from "@/types";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
+function rollbackTaskToSource(
+  prevCols: Column[],
+  targetColId: string,
+  sourceColId: string,
+  taskId: string,
+): Column[] {
+  const updatedCols = prevCols.map((col) => ({
+    ...col,
+    tasks: [...(col.tasks || [])],
+  }));
 
+  const targetColIndex = updatedCols.findIndex((c) => c.id === targetColId);
+  const sourceColIndex = updatedCols.findIndex((c) => c.id === sourceColId);
+
+  if (targetColIndex !== -1 && sourceColIndex !== -1) {
+    const taskIndex = updatedCols[targetColIndex].tasks.findIndex((t) => t.id === taskId);
+    if (taskIndex !== -1) {
+      const [movedTask] = updatedCols[targetColIndex].tasks.splice(taskIndex, 1);
+      movedTask.columnId = sourceColId;
+      updatedCols[sourceColIndex].tasks.push(movedTask);
+    }
+  }
+
+  return updatedCols;
+}
 export default function BoardDetailPage() {
   const router = useRouter();
   const activeBoardId = useBoardStore((state) => state.activeBoardId) ?? "";
@@ -136,7 +160,7 @@ export default function BoardDetailPage() {
             sourceColumn.lock_type === ColumnLockType.FULLY_LOCKED ||
             sourceColumn.lock_type === ColumnLockType.ONE_WAY_LOCKED;
 
-          if (isSourceLocked && !isOwn && !isOwnWorkspace) {
+          if (isSourceLocked) {
             toast.error(
               "Thẻ nằm trong cột bị khóa. Bạn không thể di chuyển thẻ ra ngoài!",
             );
@@ -216,7 +240,7 @@ export default function BoardDetailPage() {
           sourceCol?.lock_type === ColumnLockType.FULLY_LOCKED ||
           sourceCol?.lock_type === ColumnLockType.ONE_WAY_LOCKED;
 
-        if (isSourceLocked && !isOwn) return prevCols;
+        if (isSourceLocked) return prevCols;
 
         const activeTaskIndex = prevCols[activeColIndex].tasks.findIndex(
           (t) => t.id === activeId,
@@ -290,17 +314,54 @@ export default function BoardDetailPage() {
 
         if (isMovingToDifferentColumn) {
           const sourceColObj = columns.find((c) => c.id === sourceColumnId);
+
+          // 1. Chặn kéo thẻ RA KHỎI cột bị khóa (1 chiều hoặc hoàn toàn)
           const isSourceLocked =
             sourceColObj?.lock_type === ColumnLockType.FULLY_LOCKED ||
             sourceColObj?.lock_type === ColumnLockType.ONE_WAY_LOCKED;
 
-          if (isSourceLocked && !isOwn) {
+          if (isSourceLocked) {
             toast.error("Cột này đã bị khóa. Bạn không thể di chuyển thẻ ra ngoài!");
+            // Trả thẻ về cột nguồn
+            setColumns((prevCols) =>
+              rollbackTaskToSource(prevCols, targetColumn.id, sourceColumnId, activeId),
+            );
             setSourceColumnId(null);
             return;
           }
+
+          // 2. Kiểm tra điều kiện Cột Đích (nếu không phải Admin/Leader)
+
+          // Cột khóa hoàn toàn -> Chặn vào
+          if (targetColumn.lock_type === ColumnLockType.FULLY_LOCKED) {
+            toast.error("Cột này đã bị khóa hoàn toàn. Bạn không thể chuyển thẻ vào!");
+            setColumns((prevCols) =>
+              rollbackTaskToSource(prevCols, targetColumn.id, sourceColumnId, activeId),
+            );
+            setSourceColumnId(null);
+            return;
+          }
+
+          // Cột khóa 1 chiều -> Bật bảng hỏi xác nhận Yes / No
+          if (targetColumn.lock_type === ColumnLockType.ONE_WAY_LOCKED) {
+            const confirmMove = window.confirm(
+              `Cột "${targetColumn.title}" là CỘT KHÓA 1 CHIỀU.\n\n` +
+                `Sau khi di chuyển vào, bạn sẽ KHÔNG THỂ TỰ KÉO RA ĐƯỢC NỮA.\n\n` +
+                `Bạn có chắc chắn muốn di chuyển thẻ vào cột này không?`,
+            );
+
+            // NẾU BẤM CANCEL (NO) -> Tráo thẻ ngược về cột nguồn ban đầu
+            if (!confirmMove) {
+              setColumns((prevCols) =>
+                rollbackTaskToSource(prevCols, targetColumn.id, sourceColumnId, activeId),
+              );
+              setSourceColumnId(null);
+              return;
+            }
+          }
         }
 
+        // 3. NẾU BẤM OK (YES) HOẶC DI CHUYỂN HỢP LỆ -> TÍNH POSITION & LƯU DB
         const taskList = targetColumn.tasks || [];
         const newIndex = taskList.findIndex((t) => t.id === activeId);
 
@@ -348,6 +409,7 @@ export default function BoardDetailPage() {
         }
       }
 
+      // XỬ LÝ KÉO THẢ CỘT
       if (isActiveColumn && currentColumn) {
         setColumns((prevCols) => {
           const activeColIndex = prevCols.findIndex((c) => c.id === activeId);
@@ -404,7 +466,7 @@ export default function BoardDetailPage() {
       socket,
       activeBoardId,
       sourceColumnId,
-      isOwn,
+      isOwn, // Nhớ thêm isOwn vào dependency array
     ],
   );
 

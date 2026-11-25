@@ -12,7 +12,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { useState } from "react";
-import { useAcceptMemberW } from "@/hooks/useWorkSpace";
+import { useAcceptMemberW, useRefuseMemberW } from "@/hooks/useWorkSpace";
+import { InvitationStatus } from "@/types/workSpace";
 
 export interface NotificationItem {
   id: string;
@@ -36,11 +37,12 @@ export default function NotificationCard({ item, onMarkAsRead }: Props) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   // Trạng thái theo dõi sau khi bấm chấp nhận
-  const [isAccepted, setIsAccepted] = useState(false);
+
   const [displayTitle, setDisplayTitle] = useState(item.title);
+  const isAccepted = item.metadata?.content;
 
   const { mutate: acceptMember, isPending } = useAcceptMemberW();
-
+  const { mutate: refuseMember, isPending: isPendingRefuse } = useRefuseMemberW();
   const handleClick = () => {
     setIsExpanded((prev) => !prev);
 
@@ -60,7 +62,6 @@ export default function NotificationCard({ item, onMarkAsRead }: Props) {
 
     acceptMember(token, {
       onSuccess: () => {
-        setIsAccepted(true);
         setDisplayTitle("Bạn đã chấp nhận lời mời tham gia Workspace");
         if (onMarkAsRead) onMarkAsRead();
       },
@@ -72,9 +73,22 @@ export default function NotificationCard({ item, onMarkAsRead }: Props) {
 
   const handleReject = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (onMarkAsRead) {
-      onMarkAsRead();
+    const token = item.metadata?.token;
+
+    if (!token) {
+      alert("Không tìm thấy token lời mời hợp lệ!");
+      return;
     }
+
+    refuseMember(token, {
+      onSuccess: () => {
+        setDisplayTitle("Bạn đã từ chối lời mời tham gia Workspace");
+        if (onMarkAsRead) onMarkAsRead();
+      },
+      onError: (error: any) => {
+        alert(error?.response?.data?.message || "Có lỗi xảy ra khi chấp nhận lời mời.");
+      },
+    });
   };
 
   const renderIcon = () => {
@@ -145,9 +159,14 @@ export default function NotificationCard({ item, onMarkAsRead }: Props) {
         )}
 
         {/* Trạng thái hiển thị sau khi đã chấp nhận thành công */}
-        {isAccepted && isExpanded && (
+        {isAccepted == InvitationStatus.ACCEPTED && isExpanded && (
           <div className="text-[10px] font-medium text-emerald-400 flex items-center gap-1 pt-1">
             <CheckCircle2 className="w-3 h-3" /> Đã tham gia Workspace
+          </div>
+        )}
+        {isAccepted == InvitationStatus.DECLINED && isExpanded && (
+          <div className="text-[10px] font-medium text-red-400 flex items-center gap-1 pt-1">
+            <CheckCircle2 className="w-3 h-3" /> Đã từ chối tham gia Workspace
           </div>
         )}
       </div>

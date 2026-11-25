@@ -147,6 +147,24 @@ export const workSpaceService = {
       throw error;
     }
   },
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  refuseMemberWorkspace: async (token: string): Promise<any> => {
+    try {
+      const response = await axiosInstance.post(
+        `/api/v1/workspaces/invitations/refuse?token=${token}`,
+      );
+
+      return response.data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (error: any) {
+      console.error(
+        "Lỗi refuseMemberWorkspace (Server):",
+        error?.response?.data || error.message,
+      );
+      throw error;
+    }
+  },
   updateRoleForWorspaceMember: async (
     workspaceId: string,
     userId: string,

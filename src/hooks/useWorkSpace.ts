@@ -218,6 +218,50 @@ export const useAcceptMemberW = () => {
   });
 };
 
+export const useRefuseMemberW = () => {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  return useMutation({
+    // Gọi API từ chối lời mời thành viên
+    mutationFn: (token: string) => workSpaceService.refuseMemberWorkspace(token),
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    onSuccess: (data: any) => {
+      if (data && data.success) {
+        localStorage.removeItem("pending_invite_token");
+
+        queryClient.invalidateQueries({ queryKey: ["workspace"] });
+        queryClient.invalidateQueries({ queryKey: ["notifications"] });
+
+        toast.success(data.message || "Đã từ chối lời mời tham gia Workspace.");
+
+        setTimeout(() => {
+          router.push("/"); // Hoặc route danh sách workspace của bạn
+        }, 1200);
+      } else {
+        toast.error(data?.message || "Lời mời không hợp lệ hoặc đã hết hạn.");
+      }
+    },
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    onError: (error: any, token) => {
+      const status = error?.response?.status;
+      const message =
+        error?.response?.data?.message ||
+        error?.message ||
+        "Không thể từ chối lời mời. Vui lòng thử lại.";
+
+      toast.error(message);
+
+      if (status === 401) {
+        setTimeout(() => {
+          router.push(`/auth/signin?redirect=/invitations/refuse?token=${token}`);
+        }, 1500);
+      }
+    },
+  });
+};
 export const useUpdateRoleForWorkspaceMember = (workspaceId: string) => {
   const queryClient = useQueryClient();
   // const socket = useSocket();
