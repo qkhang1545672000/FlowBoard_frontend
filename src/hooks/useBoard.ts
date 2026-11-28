@@ -4,6 +4,7 @@ import { boardService } from "@/services/board.service";
 import { BoardDetail, CreateBoardDto, UpdateBoardDto } from "@/types/board";
 import { toast } from "sonner";
 import { useBoardStore } from "@/store/useBoardStore";
+import { Task, taskOverdue } from "@/types/column";
 
 // Hook Mutation Tạo Board mới
 export const useCreateBoard = () => {
@@ -108,5 +109,11 @@ export const useUpdateBoard = (workspaceId: string, boardId?: string) => {
 
       toast.error(typeof message === "string" ? message : "Cập nhật board thất bại");
     },
+  });
+};
+export const useOverdueTasks = () => {
+  return useQuery<taskOverdue[]>({
+    queryKey: ["board", "overdue"],
+    queryFn: () => boardService.getOverdueTasks(),
   });
 };

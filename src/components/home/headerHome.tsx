@@ -47,7 +47,6 @@ const HeaderIndex = () => {
         </div>
         <span className="text-xl font-bold tracking-tight text-white">TaskFlow</span>
       </div>
-
       {/* Thanh Search Bar */}
       <div className="relative w-96">
         <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -60,7 +59,6 @@ const HeaderIndex = () => {
           Ctrl+K
         </kbd>
       </div>
-
       {/* Quick Action & User */}
       <div className="flex items-center gap-4">
         <button className="text-slate-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-slate-800">

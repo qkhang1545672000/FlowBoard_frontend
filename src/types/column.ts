@@ -27,6 +27,29 @@ export interface Task {
   createdAt: string;
   // Thêm các thuộc tính khác của task nếu có (ví dụ: dueDate, labels, assignee...)
 }
+export interface taskOverdue extends Task {
+  workspace: {
+    id: string;
+    name: string;
+  };
+  board: {
+    id: string;
+    title: string;
+  };
+  column: {
+    id: string;
+    title: string;
+  };
+  isOverdue: boolean;
+  statusType: "overdue" | "approaching";
+  totalSeconds: number;
+  remainingMinutes: number;
+  remainingSeconds: number;
+  remainingHours: number;
+  remainingDays: number;
+  remainingText: string;
+  urgentLevel: "high" | "medium";
+}
 
 export interface TaskMember {
   createdAt: string;

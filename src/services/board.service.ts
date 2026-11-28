@@ -1,5 +1,6 @@
 import axiosInstance from "@/lib/axios";
 import { CreateBoardDto, Board, BoardDetail, UpdateBoardDto } from "@/types/board";
+import { Task, taskOverdue } from "@/types/column";
 
 export const boardService = {
   createBoard: async (dto: CreateBoardDto): Promise<Board> => {
@@ -54,6 +55,24 @@ export const boardService = {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       console.error("Lỗi updateBoard (Server):", error?.response?.data || error.message);
+      throw error;
+    }
+  },
+
+  getOverdueTasks: async (): Promise<taskOverdue[]> => {
+    try {
+      const overdue = 3;
+      const response = await axiosInstance.get<taskOverdue[]>(
+        `/api/v1/boards/approaching-overdue?days=${overdue}`,
+      );
+
+      return response.data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (error: any) {
+      console.error(
+        "Lỗi getOverdueTasks (Server):",
+        error?.response?.data || error.message,
+      );
       throw error;
     }
   },

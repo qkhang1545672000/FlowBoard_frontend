@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Search,
   Bell,
@@ -18,6 +18,9 @@ import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { useUnreadWorkspaces, useUpdateLastRead } from "@/hooks/useWorkSpace";
 import { useAuthStore } from "@/store/useAuthStore";
 import UserAvatar from "../ui/UserAvatar";
+import { useNotifications } from "@/hooks/useNotifications";
+import WorkspaceNotificationPopover from "../Notification/NotificationPopover";
+import { createPortal } from "react-dom";
 
 interface HeaderProps {
   activeMainTab?: "boards" | "chat";
@@ -36,21 +39,45 @@ export function Header({
 }: HeaderProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const w = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
-  const user = useAuthStore((state) => state.user);
+
   const unRead = useChatSocketStore((state) => state.unreadWorkspaceIds);
   const resetUnread = useChatSocketStore((state) => state.resetUnreadChat);
   const { data: dataUnreadWorkspace } = useUnreadWorkspaces();
   const isUnRead = unRead.has(w) || dataUnreadWorkspace?.unreadWorkspaceIds.includes(w);
   const { mutate: updateLastRead } = useUpdateLastRead();
 
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const { data: notifications = [], isLoading } = useNotifications();
+  const [mounted, setMounted] = useState(false); // Thêm trạng thái kiểm tra đã mount hay chưa
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const [modalCoords, setModalCoords] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
+  const handleToggleNotification = () => {
+    if (!isNotifOpen && bellRef.current) {
+      const rect = bellRef.current.getBoundingClientRect();
+      setModalCoords({
+        top: rect.bottom + 8,
+        right: window.innerWidth - rect.right,
+      });
+    }
+    setIsNotifOpen((prev) => !prev);
+  };
   useEffect(() => {
     if (activeMainTab == "chat") {
       resetUnread(w);
     }
   }, [activeMainTab, w, isUnRead, resetUnread]);
-
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
   return (
-    <header className="h-16 border-b border-slate-800 bg-slate-900/50 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40 gap-4">
+    <header
+      className={`h-16 border-b border-slate-800 bg-slate-900/50 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40 gap-4 ${
+        setActiveMainTab == null ? "flex-row-reverse" : ""
+      }`}>
       {/* Center Main Tabs Navigation (Nằm ngoài vùng thân) */}
       {setActiveMainTab && (
         <div className="hidden md:flex items-center gap-1 bg-slate-950/80 border border-slate-800/80 p-1 rounded-xl">
@@ -95,7 +122,7 @@ export function Header({
       )}
 
       {/* Header Right Actions */}
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center   gap-3 shrink-0">
         {/* Toggle Member Sidebar */}
         {setIsMemberSidebarOpen && (
           <button
@@ -121,13 +148,26 @@ export function Header({
         )}
 
         {/* Notifications */}
-        <button className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-all relative cursor-pointer">
+        <button
+          ref={bellRef}
+          onClick={handleToggleNotification}
+          className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-all relative cursor-pointer">
           <Bell className="w-5 h-5" />
           <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
         </button>
 
         {/* Profile Dropdown Menu */}
       </div>
+      {mounted &&
+        createPortal(
+          <WorkspaceNotificationPopover
+            isOpen={isNotifOpen}
+            onClose={() => setIsNotifOpen(false)}
+            coords={modalCoords}
+            triggerRef={bellRef} // 👈 Truyền ref nút chuông vào đây
+          />,
+          document.body,
+        )}
     </header>
   );
 }

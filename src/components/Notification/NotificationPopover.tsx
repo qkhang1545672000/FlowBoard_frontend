@@ -46,7 +46,6 @@ export default function WorkspaceNotificationPopover({
   return createPortal(
     <>
       <div className="fixed inset-0 z-[998]" onClick={onClose} />
-
       <div
         style={{
           position: "fixed",
