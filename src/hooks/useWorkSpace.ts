@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   PaginatedWorkspaceResponse,
+  UpdateWorkspacePayload,
   WorkspaceFilterType,
   workSpaceService,
 } from "@/services/workspace.service";
@@ -311,7 +312,7 @@ export const useUnreadWorkspaces = () => {
   const user = useAuthStore((state) => state.user);
 
   return useQuery({
-    queryKey: ["workspaces", "unread-status"],
+    queryKey: ["workspace", "unread-status"],
     queryFn: () => workSpaceService.getUnreadWorkspaces(),
     enabled: !!user?.id, // Chỉ gọi khi đã đăng nhập
     staleTime: 1000 * 60 * 2, // Cache trong 2 phút
@@ -331,6 +332,30 @@ export const useUpdateLastRead = () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onError: (error: any) => {
       console.error("Lỗi cập nhật trạng thái đã đọc:", error);
+    },
+  });
+};
+
+export const useUpdateWorkspace = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      workspaceId,
+      payload,
+    }: {
+      workspaceId: string;
+      payload: UpdateWorkspacePayload;
+    }) => workSpaceService.updateWorkspace(workspaceId, payload),
+
+    onSuccess: (_, { workspaceId }) => {
+      // Refetch lại danh sách workspaces và chi tiết workspace vừa cập nhật
+      queryClient.invalidateQueries({
+        queryKey: ["workspace"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["workspace", workspaceId],
+      });
     },
   });
 };

@@ -8,13 +8,12 @@ export interface Workspace {
   slug: string;
   description?: string;
   logo?: string;
+  dueDate?: string; // Ngày hết hạn (nếu có)
+  startDate?: string;
 }
 
-export interface WorkspaceResponse {
-  id: string;
-  name: string;
+export interface WorkspaceResponse extends Workspace {
   role: string;
-  slug: string;
   updatedAt: string;
   boardsCount: number;
   members: MemberWorkspace[];
@@ -28,10 +27,7 @@ export interface Board {
 }
 
 // 2. Interface cho Workspace (chứa danh sách các boards)
-export interface WorkspaceDetailResponse {
-  id: string;
-  name: string;
-  description: string | null;
+export interface WorkspaceDetailResponse extends Workspace {
   members: WorkspaceMember[];
   boards: BoardOverview[];
 }

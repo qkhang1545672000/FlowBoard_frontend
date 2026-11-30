@@ -2,13 +2,20 @@ import axiosInstance from "@/lib/axios";
 import { useAuthStore } from "@/store/useAuthStore";
 import { WorkspaceRole } from "@/types";
 import { CreateWorkspaceDto } from "@/types/apiWorkspace.type";
-import { WorkspaceDetailResponse, WorkspaceResponse } from "@/types/workSpace";
+import { Workspace, WorkspaceDetailResponse, WorkspaceResponse } from "@/types/workSpace";
 export interface PaginatedWorkspaceResponse {
   data: WorkspaceResponse[];
   total: number;
   hasMore: boolean;
   page: number;
   limit: number;
+}
+export interface UpdateWorkspacePayload {
+  name?: string;
+  description?: string | null;
+  startDate?: string | Date | null;
+  dueDate?: string | Date | null;
+  isCompleted?: boolean;
 }
 export type WorkspaceFilterType = "all" | "owned" | "joined";
 export const workSpaceService = {
@@ -36,7 +43,7 @@ export const workSpaceService = {
           params: { page, limit, type },
         },
       );
-
+      console.log("kkkkkkkkkkkkkkk", response.data);
       return response.data;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
@@ -100,6 +107,28 @@ export const workSpaceService = {
     } catch (error: any) {
       console.error(
         "Lỗi getWorkspaceDetail (Server):",
+        error?.response?.data || error.message,
+      );
+      throw error;
+    }
+  },
+  //Cập nhật workspace
+  updateWorkspace: async (
+    workspaceId: string,
+    payload: UpdateWorkspacePayload,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ): Promise<any> => {
+    try {
+      const response = await axiosInstance.patch(
+        `/api/v1/workspaces/${workspaceId}`,
+        payload,
+      );
+
+      return response.data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (error: any) {
+      console.error(
+        "Lỗi updateWorkspace (Server):",
         error?.response?.data || error.message,
       );
       throw error;

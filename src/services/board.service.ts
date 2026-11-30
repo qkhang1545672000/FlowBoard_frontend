@@ -27,9 +27,8 @@ export const boardService = {
   // lấy chi tiết của board theo boardId
   getBoardDetailByBoardId: async (boardId: string): Promise<BoardDetail> => {
     try {
-      console.log("dsfasdfsdf", boardId);
       const response = await axiosInstance.get<BoardDetail>(`/api/v1/boards/${boardId}`);
-
+      console.log("respone", response.data);
       return response.data;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
@@ -49,6 +48,7 @@ export const boardService = {
     dto: UpdateBoardDto;
   }): Promise<Board> => {
     try {
+      console.log("chay");
       const response = await axiosInstance.patch<Board>(`/api/v1/boards/${id}`, dto);
 
       return response.data;

@@ -32,6 +32,7 @@ import { TaskCreationForm } from "../task/TaskCreationForm";
 import { CreateColumnInput } from "./CreateColumnInput";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { TaskTooltipTitle } from "@/components/ui/TaskTooltipTitle";
+import { useBoardDetail } from "@/hooks/useBoard";
 
 interface Props {
   column: Column;
@@ -41,7 +42,7 @@ interface Props {
 export function ColumnComponent({ column, isOverlay }: Props) {
   const boardId = useBoardStore((state) => state.activeBoardId) ?? "";
   const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
-
+  const { data: boardDetail, isLoading, error, isError } = useBoardDetail();
   const { mutate: createTask, isPending: isPendingCreateTask } = useCreateTask(boardId);
   const { mutate: updateColumnClock, isPending: isPendingUpdateColumnClock } =
     useUpdateColumnClock(boardId);
@@ -141,8 +142,8 @@ export function ColumnComponent({ column, isOverlay }: Props) {
       await createTask({
         title: newTaskTitle.trim(),
         columnId: column.id,
-        startDate: todayISO,
-        dueDate: tomorrowISO,
+        startDate: boardDetail?.startDate ?? todayISO,
+        dueDate: boardDetail?.dueDate ?? tomorrowISO,
         priority: TaskPriority.MEDIUM,
         description: "",
       });

@@ -1,14 +1,16 @@
 import { Search } from "lucide-react";
 import { BoardCard } from "./board-card";
 import { BoardOverview } from "@/types/board";
-import { WorkspaceMember } from "@/types/workSpace";
+import { WorkspaceDetailResponse, WorkspaceMember } from "@/types/workSpace";
 
 interface BoardsViewProps {
-  boards?: BoardOverview[];
+  workspaceDetailResponse?: WorkspaceDetailResponse;
   members: WorkspaceMember[];
 }
 
-export const BoardsView = ({ boards = [], members }: BoardsViewProps) => {
+export const BoardsView = ({ workspaceDetailResponse, members }: BoardsViewProps) => {
+  const boards = workspaceDetailResponse ? workspaceDetailResponse.boards : [];
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -28,8 +30,13 @@ export const BoardsView = ({ boards = [], members }: BoardsViewProps) => {
 
       {boards.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {boards.map((board: BoardOverview) => (
-            <BoardCard key={board.id} board={board} workspaceMembers={members} />
+          {boards?.map((board: BoardOverview) => (
+            <BoardCard
+              key={board.id}
+              board={board}
+              workspaceMembers={members}
+              workspace={workspaceDetailResponse}
+            />
           ))}
         </div>
       ) : (

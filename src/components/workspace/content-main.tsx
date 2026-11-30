@@ -92,7 +92,7 @@ const ContentMain = ({
               onCreateBoardClick={() => setIsModalOpen(true)}
             />
             <BoardsView
-              boards={workspaceDetail?.boards}
+              workspaceDetailResponse={workspaceDetail}
               members={workspaceDetail?.members ?? []}
             />
           </>

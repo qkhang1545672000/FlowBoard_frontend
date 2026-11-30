@@ -16,6 +16,8 @@ export interface Board {
   id: string;
   title: string;
   background: null;
+  dueDate?: string | null; // Ngày hết hạn (nếu có)
+  startDate?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -56,4 +58,6 @@ export interface UpdateBoardDto {
   workspaceId?: string;
   memberIds?: string[];
   leaderId?: string | null;
+  dueDate?: string | null; // Ngày hết hạn (nếu có)
+  startDate?: string | null;
 }

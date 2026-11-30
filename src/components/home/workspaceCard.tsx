@@ -1,43 +1,169 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { Folder, MoreHorizontal, Pencil, Trash2, X, Loader2, Bell } from "lucide-react";
+import { Folder, MoreHorizontal, Pencil, Trash2, X, Loader2, Clock } from "lucide-react";
 import GroupChatAvatar from "../ui/GroupChatAvatar";
 import { WorkspaceResponse } from "@/types/workSpace";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { createPortal } from "react-dom";
-import { useDeleteWorkspace, useInviteMemberW } from "@/hooks/useWorkSpace";
+import {
+  useDeleteWorkspace,
+  useInviteMemberW,
+  useUpdateWorkspace,
+} from "@/hooks/useWorkSpace";
 import InviteMemberModal from "./InviteMemberModal";
 import WorkspaceNotificationPopover from "./WorkspaceNotificationPopover";
 import { TaskTooltipTitle } from "../ui/TaskTooltipTitle";
+import { TaskDateRangePopover } from "../board/task/TaskDateRangePopover";
+import { formatDateRangeDisplay } from "@/lib/took";
 
 interface Props {
-  ws: WorkspaceResponse;
+  ws: WorkspaceResponse & {
+    isCompleted?: boolean;
+    progress?: number;
+    timeRemaining?: string;
+  };
   onDelete?: (id: string) => Promise<void> | void;
   onRename?: (id: string) => void;
   onInviteMember?: (workspaceId: string, email: string) => Promise<void> | void;
+  onUpdateDates?: (
+    workspaceId: string,
+    startDate: string | null,
+    dueDate: string | null,
+  ) => void;
 }
 
-const WorkspaceCard = ({ ws, onDelete, onRename, onInviteMember }: Props) => {
+// Hook tính toán tiến độ và thời gian đếm ngược thực từng giây (tương tự TaskCard)
+function useRealtimeWorkspaceProgress(ws: Props["ws"]) {
+  const [progress, setProgress] = useState<number>(() => {
+    if (ws.isCompleted) return 100;
+    if (!ws.startDate || !ws.dueDate) return Math.round(ws.progress ?? 0);
+    const start = new Date(ws.startDate).getTime();
+    const end = new Date(ws.dueDate).getTime();
+    const now = Date.now();
+    if (isNaN(start) || isNaN(end) || start >= end) return 100;
+    if (now <= start) return 0;
+    if (now >= end) return 100;
+    return Math.min(Math.max(((now - start) / (end - start)) * 100, 0), 100);
+  });
+
+  const [timeRemaining, setTimeRemaining] = useState<string>(ws.timeRemaining || "");
+
+  useEffect(() => {
+    if (ws.isCompleted || !ws.startDate || !ws.dueDate) {
+      setProgress(ws.isCompleted ? 100 : Math.round(ws.progress ?? 0));
+      setTimeRemaining(ws.timeRemaining || "");
+      return;
+    }
+
+    const start = new Date(ws.startDate).getTime();
+    const end = new Date(ws.dueDate).getTime();
+
+    const calculate = () => {
+      const now = Date.now();
+
+      if (isNaN(start) || isNaN(end) || start >= end || now >= end) {
+        setProgress(100);
+        setTimeRemaining("Đã quá hạn");
+        return;
+      }
+
+      if (now <= start) {
+        setProgress(0);
+        const diffToStart = start - now;
+        const days = Math.floor(diffToStart / (1000 * 60 * 60 * 24));
+        const hours = Math.floor(
+          (diffToStart % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60),
+        );
+        const mins = Math.floor((diffToStart % (1000 * 60 * 60)) / (1000 * 60));
+        const secs = Math.floor((diffToStart % (1000 * 60)) / 1000);
+
+        if (days > 0) {
+          setTimeRemaining(`Bắt đầu sau ${days} ngày`);
+        } else if (hours > 0) {
+          setTimeRemaining(`Bắt đầu sau ${hours}h ${mins}p`);
+        } else {
+          setTimeRemaining(`Bắt đầu sau ${mins}p ${secs}s`);
+        }
+        return;
+      }
+
+      const total = end - start;
+      const current = now - start;
+      setProgress(Math.min(Math.max((current / total) * 100, 0), 100));
+
+      const diff = end - now;
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const secs = Math.floor((diff % (1000 * 60)) / 1000);
+
+      if (days > 0) {
+        setTimeRemaining(`Còn ${days} ngày`);
+      } else if (hours > 0) {
+        setTimeRemaining(`Còn ${hours}h ${mins}p`);
+      } else {
+        setTimeRemaining(`Còn ${mins}p ${secs}s`);
+      }
+    };
+
+    calculate();
+    const interval = setInterval(calculate, 1000);
+    return () => clearInterval(interval);
+  }, [ws.startDate, ws.dueDate, ws.isCompleted, ws.progress, ws.timeRemaining]);
+
+  const isOverdue = Boolean(
+    !ws.isCompleted &&
+    ((ws.startDate &&
+      ws.dueDate &&
+      new Date(ws.startDate).getTime() >= new Date(ws.dueDate).getTime()) ||
+      (ws.dueDate && Date.now() >= new Date(ws.dueDate).getTime())),
+  );
+
+  const hasSchedule = Boolean(ws.startDate && ws.dueDate);
+
+  return {
+    progress: ws.isCompleted ? 100 : Math.round(progress),
+    timeRemaining,
+    isOverdue,
+    hasSchedule,
+  };
+}
+
+const WorkspaceCard = ({
+  ws,
+  onDelete,
+  onRename,
+  onInviteMember,
+  onUpdateDates,
+}: Props) => {
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
-  const { mutateAsync: InviteMemberMutation, isError } = useInviteMemberW();
+  const { mutateAsync: InviteMemberMutation } = useInviteMemberW();
   const { mutateAsync: deleteWorkspaceMutation, isPending: isDeleteAPI } =
     useDeleteWorkspace();
+  const { mutateAsync: updateWorkspaceMutation } = useUpdateWorkspace();
   const clearWorkspace = useWorkspaceStore((state) => state.clearActiveWorkspace);
+
   const [showMenu, setShowMenu] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
+  const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
 
-  // 👉 Sử dụng useRef thay cho useState để cập nhật tọa độ đồng bộ, tránh lỗi lệch vị trí
   const popoverCoordsRef = useRef({ top: 0, right: 0, isAbove: false });
-
   const [isDeleting, setIsDeleting] = useState(false);
   const [mounted, setMounted] = useState(false);
 
+  const {
+    progress: progressValue,
+    timeRemaining,
+    isOverdue,
+    hasSchedule,
+  } = useRealtimeWorkspaceProgress(ws);
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
 
@@ -49,6 +175,7 @@ const WorkspaceCard = ({ ws, onDelete, onRename, onInviteMember }: Props) => {
 
       localStorage.removeItem("active-workspace-storage");
       setShowDeleteModal(false);
+      if (onDelete) await onDelete(ws.id);
     } catch (error) {
       console.error("Lỗi khi xóa workspace:", error);
     } finally {
@@ -57,93 +184,178 @@ const WorkspaceCard = ({ ws, onDelete, onRename, onInviteMember }: Props) => {
   };
 
   const handleInviteConfirm = async (email: string) => {
-    await InviteMemberMutation({ workspaceId: ws.id, email });
+    if (onInviteMember) {
+      await onInviteMember(ws.id, email);
+    } else {
+      await InviteMemberMutation({ workspaceId: ws.id, email });
+    }
   };
+
+  const handleDatesChange = (newStart: string | null, newDue: string | null) => {
+    if (onUpdateDates) {
+      onUpdateDates(ws.id, newStart, newDue);
+      return;
+    }
+    updateWorkspaceMutation({
+      workspaceId: ws.id,
+      payload: {
+        startDate: newStart,
+        dueDate: newDue,
+      },
+    });
+  };
+
+  const progressBarColor = ws.isCompleted
+    ? "bg-emerald-500 shadow-sm shadow-emerald-500/50"
+    : !hasSchedule
+      ? "bg-slate-600"
+      : isOverdue || progressValue >= 70
+        ? "bg-red-600 shadow-sm shadow-red-500/50"
+        : progressValue >= 30
+          ? "bg-amber-500"
+          : "bg-sky-500";
 
   return (
     <>
-      <div className="relative group">
+      <div className="relative group bg-slate-900/80 hover:bg-slate-800/90 border border-indigo-500/50 hover:border-indigo-500/60 p-4 rounded-2xl transition-all shadow-lg flex flex-col justify-between space-y-3 backdrop-blur-md">
+        {/* Link bao phủ toàn bộ card */}
         <Link
           href={`/w/${ws.slug}`}
           onClick={() => setActiveWorkspace({ id: ws.id, slug: ws.slug })}
-          className="bg-slate-900/80 hover:bg-slate-800/90 border border-indigo-500/50 hover:border-indigo-500/60 p-4 rounded-2xl transition-all shadow-lg flex flex-col justify-between space-y-4 backdrop-blur-md block">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-slate-800/80 rounded-xl border border-slate-700/50">
-                <Folder className="w-5 h-5 text-indigo-400" />
-              </div>
-              <div>
-                <TaskTooltipTitle
-                  title={
-                    <h3 className="text-sm font-semibold text-slate-100 group-hover:text-indigo-400 transition-colors">
-                      {ws.name}
-                    </h3>
-                  }
-                  className="max-w-[100px]"
-                />
+          aria-label={`Mở workspace ${ws.name}`}
+          className="absolute inset-0 z-10 rounded-2xl"
+        />
 
-                <p className="text-[11px] text-slate-400">{ws.boardsCount} boards</p>
-              </div>
+        {/* 1. Header: Thông tin Workspace + Popover lịch + Menu 3 chấm */}
+        <div className="flex items-start justify-between gap-2 relative z-20 pointer-events-none">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="p-2 bg-slate-800/80 rounded-xl border border-slate-700/50 shrink-0">
+              <Folder className="w-5 h-5 text-indigo-400" />
             </div>
-
-            <div className="flex items-center gap-1">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const popoverHeight = 340;
-                    const spaceBelow = window.innerHeight - rect.bottom;
-                    const isAbove = spaceBelow < popoverHeight;
-
-                    // Lưu trực tiếp vào ref ngay thời điểm click
-                    popoverCoordsRef.current = {
-                      top: isAbove ? rect.top : rect.bottom + 8,
-                      right: window.innerWidth - rect.right,
-                      isAbove,
-                    };
-                    setShowNotificationModal((prev) => !prev);
-                  }}
-                  className="relative p-1.5 text-slate-400 hover:text-indigo-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer">
-                  <Bell className="w-4 h-4" />
-                  <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setShowMenu((prev) => !prev);
-                }}
-                className="text-slate-500 hover:text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-slate-800">
-                <MoreHorizontal className="w-4 h-4" />
-              </button>
+            <div className="min-w-0">
+              <TaskTooltipTitle
+                title={
+                  <h3 className="text-sm font-semibold text-slate-100 group-hover:text-indigo-400 transition-colors truncate">
+                    {ws.name}
+                  </h3>
+                }
+                className="max-w-[120px]"
+              />
+              <p className="text-[11px] text-slate-400">{ws.boardsCount} boards</p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800/60 pt-3">
+          {/* Nằm trên lớp Link để bấm chọn lịch / menu không bị điều hướng */}
+          <div className="flex items-center gap-1 shrink-0 pointer-events-auto">
             <div
               onClick={(e) => {
-                e.preventDefault();
                 e.stopPropagation();
-                setShowInviteModal(true);
               }}
-              className="flex items-center -space-x-1.5 cursor-pointer hover:opacity-80 transition-opacity"
-              title="Mời thành viên mới">
-              <GroupChatAvatar participants={ws.members} type="sidebar" maxVisible={3} />
+              onMouseDown={(e) => {
+                e.stopPropagation();
+              }}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+              }}
+              className="flex items-center">
+              <TaskDateRangePopover
+                startDate={
+                  ws.startDate
+                    ? typeof ws.startDate === "string"
+                      ? ws.startDate
+                      : ws.startDate.toISOString()
+                    : null
+                }
+                dueDate={
+                  ws.dueDate
+                    ? typeof ws.dueDate === "string"
+                      ? ws.dueDate
+                      : ws.dueDate.toISOString()
+                    : null
+                }
+                isOpen={isDatePopoverOpen}
+                onOpenChange={setIsDatePopoverOpen}
+                onUpdateDates={handleDatesChange}
+              />
             </div>
-            <span>2 hours ago</span>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowMenu((prev) => !prev);
+              }}
+              className="text-slate-500 hover:text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-slate-800">
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
           </div>
-        </Link>
+        </div>
+
+        {/* 2. Thanh tiến độ chạy thời gian thực */}
+        <div className="space-y-1 relative z-10 pointer-events-none">
+          <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <span className="truncate">
+              Tiến độ (
+              {ws.isCompleted
+                ? "Hoàn thành"
+                : hasSchedule
+                  ? timeRemaining || "Đang chạy"
+                  : "Chưa đặt lịch"}
+              )
+            </span>
+            <span className="font-semibold text-slate-300 shrink-0 ml-2">
+              {hasSchedule || ws.isCompleted ? `${progressValue}%` : "0%"}
+            </span>
+          </div>
+
+          <div className="w-full bg-slate-700/50 h-1.5 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${progressBarColor}`}
+              style={{
+                width: `${
+                  hasSchedule || ws.isCompleted ? Math.max(progressValue, 4) : 0
+                }%`,
+              }}
+            />
+          </div>
+
+          {ws.startDate && ws.dueDate && (
+            <div className="flex items-center gap-1 text-[10px] text-slate-400 pt-0.5">
+              <Clock className="w-3 h-3 text-amber-400 shrink-0" />
+              <span className="truncate">
+                {formatDateRangeDisplay(ws.startDate, ws.dueDate)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Footer: Thành viên & Thời gian */}
+        <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800/60 pt-2.5 relative z-20 pointer-events-none">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowInviteModal(true);
+            }}
+            className="flex items-center -space-x-1.5 cursor-pointer hover:opacity-80 transition-opacity pointer-events-auto"
+            title="Mời thành viên mới">
+            <GroupChatAvatar participants={ws.members} type="sidebar" maxVisible={3} />
+          </button>
+          <span className="group-hover:text-slate-300 transition-colors">
+            2 hours ago
+          </span>
+        </div>
 
         {showMenu && (
           <>
-            <div className="fixed inset-0 z-20" onClick={() => setShowMenu(false)} />
-            <div className="absolute right-3 top-10 z-30 w-36 bg-slate-800 border border-slate-700 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-150">
+            <div
+              className="fixed inset-0 z-20"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowMenu(false);
+              }}
+            />
+            <div className="absolute right-3 top-12 z-30 w-36 bg-slate-800 border border-slate-700 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-150">
               <button
                 type="button"
                 onClick={(e) => {
@@ -175,7 +387,6 @@ const WorkspaceCard = ({ ws, onDelete, onRename, onInviteMember }: Props) => {
         <WorkspaceNotificationPopover
           isOpen={showNotificationModal}
           onClose={() => setShowNotificationModal(false)}
-          // eslint-disable-next-line react-hooks/refs
           coords={popoverCoordsRef.current}
           workspaceName={ws.name}
         />

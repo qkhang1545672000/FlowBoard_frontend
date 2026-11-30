@@ -24,6 +24,7 @@ import { formatDateRangeDisplay } from "@/lib/took";
 import { DeleteConfirmModal } from "../../ui/DeleteConfirmModal";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { TaskTooltipTitle } from "@/components/ui/TaskTooltipTitle";
+import { useBoardDetail } from "@/hooks/useBoard";
 
 interface Props {
   task: Task;
@@ -141,6 +142,7 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
   const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
   const [isPriorityOpen, setIsPriorityOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const { data: boardDetail, isLoading, error, isError } = useBoardDetail();
 
   // 🟢 State cho tính năng Sửa tên trực tiếp
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -477,6 +479,8 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                     onPointerDown={(e) => e.stopPropagation()}
                     className="flex items-center">
                     <TaskDateRangePopover
+                      parentStartDate={boardDetail?.startDate}
+                      parentDueDate={boardDetail?.dueDate}
                       startDate={task.startDate}
                       dueDate={task.dueDate}
                       isOpen={isDatePopoverOpen}
