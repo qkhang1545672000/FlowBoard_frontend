@@ -259,20 +259,8 @@ const WorkspaceCard = ({
               }}
               className="flex items-center">
               <TaskDateRangePopover
-                startDate={
-                  ws.startDate
-                    ? typeof ws.startDate === "string"
-                      ? ws.startDate
-                      : ws.startDate.toISOString()
-                    : null
-                }
-                dueDate={
-                  ws.dueDate
-                    ? typeof ws.dueDate === "string"
-                      ? ws.dueDate
-                      : ws.dueDate.toISOString()
-                    : null
-                }
+                startDate={ws.startDate}
+                dueDate={ws.dueDate}
                 isOpen={isDatePopoverOpen}
                 onOpenChange={setIsDatePopoverOpen}
                 onUpdateDates={handleDatesChange}
