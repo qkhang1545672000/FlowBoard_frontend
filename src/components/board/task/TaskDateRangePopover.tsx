@@ -119,6 +119,7 @@ export function TaskDateRangePopover({
 
   useEffect(() => {
     const nextRange = getInitialRange();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRange(nextRange);
     if (nextRange.from) {
       setStartTimeObj(parseDateToTime12(nextRange.from));

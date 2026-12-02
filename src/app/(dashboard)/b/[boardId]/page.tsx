@@ -470,7 +470,7 @@ export default function BoardDetailPage() {
     ],
   );
 
-  if (isLoading)
+  if (isLoading || !boardDetail)
     return (
       <LoadingModal
         isOpen={isLoading}
@@ -484,6 +484,7 @@ export default function BoardDetailPage() {
       <div className="flex-1 flex flex-col bg-slate-950 h-screen text-slate-100 overflow-hidden">
         <Header />
         <BoardBar
+          board={boardDetail}
           boardTitle={boardDetail?.title ?? ""}
           visibility={boardDetail?.visibility ?? BoardVisibility.WORKSPACE}
           members={[]}
@@ -503,6 +504,7 @@ export default function BoardDetailPage() {
 
       {/* Thanh BoardBar với sự kiện bấm nút mở Chat Modal */}
       <BoardBar
+        board={boardDetail}
         boardTitle={boardDetail?.title ?? ""}
         visibility={boardDetail?.visibility ?? BoardVisibility.WORKSPACE}
         members={[]}

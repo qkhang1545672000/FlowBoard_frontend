@@ -13,18 +13,20 @@ import {
   History,
   Trash2,
   Clock,
+  ClipboardCheck,
 } from "lucide-react";
 
 import { BoardOverview } from "@/types/board";
 import { useBoardStore } from "@/store/useBoardStore";
 import { BoardHistoryModal } from "./BoardHistoryModal";
+import { BoardAssignedJobsModal } from "./BoardAssignedJobsModal";
 import { DeleteConfirmModal } from "../ui/DeleteConfirmModal";
 import { useDeleteBoard, useUpdateBoard } from "@/hooks/useBoard";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { CreateBoardModal } from "./create-board-modal";
 import { useWorkspacePermission } from "./useWorkspacePermission";
 import { TaskTooltipTitle } from "../ui/TaskTooltipTitle";
-import { TaskDateRangePopover } from "../board/task/TaskDateRangePopover"; // Kiểm tra lại đường dẫn import cho đúng cấu trúc thư mục của bạn
+import { TaskDateRangePopover } from "../board/task/TaskDateRangePopover";
 import { WorkspaceDetailResponse } from "@/types/workSpace";
 
 interface BoardCardProps {
@@ -86,12 +88,13 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [isAssignedJobsModalOpen, setIsAssignedJobsModalOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
-  console.log("dddx", workspace);
+
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
@@ -103,6 +106,13 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  const handleOpenAssignedJobs = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsMenuOpen(false);
+    setIsAssignedJobsModalOpen(true);
+  };
 
   const handleEditBoard = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -128,7 +138,6 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
   const parentStartDate = toIsoOrNull(
     workspace?.startDate ?? storeWorkspace?.startDate ?? null,
   );
-  console.log("parentStat", parentStartDate);
   const parentDueDate = toIsoOrNull(
     workspace?.dueDate ?? storeWorkspace?.dueDate ?? null,
   );
@@ -242,23 +251,21 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
 
             {/* Submenu Dropdown */}
             {isMenuOpen && (
-              <div className="absolute right-0 top-7 w-36 bg-slate-800 border border-slate-700 rounded-xl shadow-xl py-1 z-50 text-xs text-slate-300 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100">
-                {isPermissionW && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteClick}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors text-left rounded-md">
-                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                    Xóa
-                  </button>
-                )}
+              <div className="absolute right-0 top-7 w-40 bg-slate-800 border border-slate-700 rounded-xl shadow-xl py-1 z-50 text-xs text-slate-300 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100">
+                <button
+                  type="button"
+                  onClick={handleOpenAssignedJobs}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left">
+                  <ClipboardCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Công việc giao</span>
+                </button>
 
                 {isPermissionW && (
                   <button
                     type="button"
                     onClick={handleEditBoard}
                     className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left">
-                    <Edit3 className="w-3.5 h-3.5 text-indigo-400" />
+                    <Edit3 className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                     Chỉnh sửa
                   </button>
                 )}
@@ -267,14 +274,34 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                   type="button"
                   onClick={handleOpenHistory}
                   className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left">
-                  <History className="w-3.5 h-3.5 text-emerald-400" />
+                  <History className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   Lịch sử
                 </button>
+
+                {isPermissionW && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteClick}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors text-left rounded-md">
+                    <Trash2 className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                    Xóa
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Modal Công việc giao */}
+      <BoardAssignedJobsModal
+        board={board}
+        isOpen={isAssignedJobsModalOpen}
+        onClose={() => setIsAssignedJobsModalOpen(false)}
+        boardId={board.id}
+        boardTitle={board.title}
+        canManage={Boolean(isPermissionW)}
+      />
 
       {/* Modal Lịch sử hoạt động */}
       <BoardHistoryModal

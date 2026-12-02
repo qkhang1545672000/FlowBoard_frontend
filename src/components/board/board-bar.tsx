@@ -11,10 +11,16 @@ import {
   Plus,
   MoreHorizontal,
   ChevronDown,
+  ClipboardCheck,
 } from "lucide-react";
 import { BoardVisibility } from "@/types";
+import { BoardAssignedJobsModal } from "../workspace/BoardAssignedJobsModal";
+import { BoardDetail } from "@/types/board";
+import { useBoardPermission } from "./useBoardPermission";
+import { useBoardStore } from "@/store/useBoardStore";
 
 interface BoardBarProps {
+  board?: BoardDetail;
   boardTitle: string;
   visibility: BoardVisibility;
   members: { id: string; name: string; avatar: string }[];
@@ -23,12 +29,23 @@ interface BoardBarProps {
 }
 
 export function BoardBar({
+  board,
   boardTitle,
   visibility,
   members,
   onOpenChat,
   onOpenActivityLog,
 }: BoardBarProps) {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isAssignedJobsModalOpen, setIsAssignedJobsModalOpen] = useState(false);
+  const boarId = useBoardStore((state) => state.activeBoardId) ?? "";
+  const { isOwn: isPermissionW } = useBoardPermission(boarId);
+  const handleOpenAssignedJobs = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsMenuOpen(false);
+    setIsAssignedJobsModalOpen(true);
+  };
   return (
     <div className="h-14 border-b border-slate-800 bg-slate-900/40 backdrop-blur-md px-6 flex items-center justify-between sticky top-16 z-30">
       {/* Trái: Board Info & Scope */}
@@ -81,9 +98,23 @@ export function BoardBar({
         </div>
 
         {/* Share / Add Member */}
-        <button className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-all shadow-md shadow-indigo-600/20">
-          <Plus className="w-3.5 h-3.5" />
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] text-white text-xs font-medium px-3.5 py-1.5 shadow-md shadow-indigo-950/50 ring-1 ring-inset ring-white/15 transition-all duration-150 cursor-pointer shrink-0">
+          <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
           <span>Share</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleOpenAssignedJobs}
+          className="group w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-200 bg-slate-800/45 hover:bg-amber-500/10 hover:text-amber-200 border border-slate-700/60 hover:border-amber-500/35 transition-all duration-150 text-left cursor-pointer">
+          <span className="flex items-center gap-2 min-w-0">
+            <span className="flex items-center justify-center w-6 h-6 rounded-md bg-amber-500/15 border border-amber-500/25 text-amber-400 group-hover:bg-amber-500/25 group-hover:scale-105 transition-all shrink-0">
+              <ClipboardCheck className="w-3.5 h-3.5" />
+            </span>
+            <span className="truncate">Công việc giao</span>
+          </span>
         </button>
 
         <div className="h-4 w-[1px] bg-slate-800" />
@@ -104,6 +135,15 @@ export function BoardBar({
           title="Activity Log">
           <History className="w-4 h-4" />
         </button>
+        {/* Modal Công việc giao */}
+        <BoardAssignedJobsModal
+          board={board}
+          isOpen={isAssignedJobsModalOpen}
+          onClose={() => setIsAssignedJobsModalOpen(false)}
+          boardId={board.id}
+          boardTitle={board.title}
+          canManage={Boolean(isPermissionW)}
+        />
 
         <button className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors">
           <MoreHorizontal className="w-4 h-4" />

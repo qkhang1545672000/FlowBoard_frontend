@@ -14,6 +14,7 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 import { BoardsView } from "./BoardsView";
 import { MemberSidebar } from "./MemberSidebar";
 import { LoadingModal } from "../ui/loading-modal";
+import { WorkspaceAssignedJobsModal } from "./WorkspaceAssignedJobsModal";
 
 interface ContentMainProps {
   activeMainTab: "boards" | "chat";
@@ -46,6 +47,8 @@ const ContentMain = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpenAssignedJobsSummary, setIsModalOpenAssignedJobsSummary] =
+    useState(false);
 
   const membersList = useMemo(
     () => workspaceDetail?.members ?? [],
@@ -90,6 +93,9 @@ const ContentMain = ({
               activeMainTab={activeMainTab}
               isOwn={isOwn}
               onCreateBoardClick={() => setIsModalOpen(true)}
+              onOpenAssignedJobsSummaryClick={() =>
+                setIsModalOpenAssignedJobsSummary(true)
+              }
             />
             <BoardsView
               workspaceDetailResponse={workspaceDetail}
@@ -97,7 +103,6 @@ const ContentMain = ({
             />
           </>
         )}
-
         {/* VIEW 2: CHAT */}
         {activeMainTab === "chat" && (
           <WorkspaceChat
@@ -111,6 +116,13 @@ const ContentMain = ({
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           workspaceMembers={membersList}
+        />
+        <WorkspaceAssignedJobsModal
+          isOpen={isModalOpenAssignedJobsSummary}
+          onClose={() => setIsModalOpenAssignedJobsSummary(false)}
+          workspaceName={workspaceDetail?.name || "Workspace"}
+          canManage={isOwn}
+          workspaceId={activeWorkspaceId}
         />
       </main>
       {/* RIGHT SIDEBAR MEMBERS */}

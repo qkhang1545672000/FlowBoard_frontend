@@ -227,7 +227,6 @@ export const authService = {
 
   updateProfile: async (id: string, formData: FormData) => {
     try {
-      console.log("sdfasdfsd", formData);
       const { data } = await axiosInstance.patch(`/api/v1/auth`, formData, {
         headers: {
           "Content-Type": "multipart/form-data",
