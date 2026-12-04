@@ -30,6 +30,8 @@ interface UploadedFile {
   uploadedAt: string;
 }
 
+type TaskModalTab = "discussion" | "checklist" | "board_subtasks";
+
 export function TaskDetailModal({
   isOpen,
   onClose,
@@ -42,7 +44,7 @@ export function TaskDetailModal({
   const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
 
   const { mutate: updateTask, isPending: isPendingUpdateTask } = useUpdateTask(boardId);
-  const [activeTab, setActiveTab] = useState<"discussion" | "checklist">("discussion");
+  const [activeTab, setActiveTab] = useState<TaskModalTab>("discussion");
 
   useEffect(() => {
     setMounted(true);
@@ -135,13 +137,14 @@ export function TaskDetailModal({
 
         {/* Body grid */}
         <div className="flex flex-col md:flex-row flex-1 overflow-hidden">
-          {/* CỘT TRÁI: Tabs (Thảo luận / Việc cần làm) */}
+          {/* CỘT TRÁI: Tabs (Thảo luận / Việc cần làm / SubTask Board giao) */}
           <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/30 min-w-0">
-            <div className="px-4 py-2.5 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/40 shrink-0">
+            <div className="px-4 py-2.5 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/40 shrink-0 overflow-x-auto">
               <div className="flex items-center gap-6">
                 <button
+                  type="button"
                   onClick={() => setActiveTab("discussion")}
-                  className={`text-xs font-medium pb-0.5 transition-colors relative cursor-pointer ${
+                  className={`text-xs font-medium pb-0.5 transition-colors relative cursor-pointer whitespace-nowrap ${
                     activeTab === "discussion"
                       ? "text-indigo-400 font-semibold"
                       : "text-slate-400 hover:text-slate-200"
@@ -153,8 +156,9 @@ export function TaskDetailModal({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab("checklist")}
-                  className={`text-xs font-medium pb-0.5 transition-colors relative cursor-pointer ${
+                  className={`text-xs font-medium pb-0.5 transition-colors relative cursor-pointer whitespace-nowrap ${
                     activeTab === "checklist"
                       ? "text-indigo-400 font-semibold"
                       : "text-slate-400 hover:text-slate-200"
@@ -162,6 +166,20 @@ export function TaskDetailModal({
                   Việc cần làm
                   {activeTab === "checklist" && (
                     <span className="absolute -bottom-2.5 left-0 right-0 h-0.5 bg-indigo-500 rounded-full" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("board_subtasks")}
+                  className={`text-xs font-medium pb-0.5 transition-colors relative cursor-pointer whitespace-nowrap ${
+                    activeTab === "board_subtasks"
+                      ? "text-amber-300 font-semibold"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}>
+                  SubTask Board giao
+                  {activeTab === "board_subtasks" && (
+                    <span className="absolute -bottom-2.5 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
                   )}
                 </button>
               </div>
@@ -178,7 +196,13 @@ export function TaskDetailModal({
               />
             )}
 
-            {activeTab === "checklist" && <TaskChecklistTab task={task} />}
+            {activeTab === "checklist" && (
+              <TaskChecklistTab task={task} filterSource="TASK_LEADER" />
+            )}
+
+            {activeTab === "board_subtasks" && (
+              <TaskChecklistTab task={task} filterSource="BOARD_REQUIRED" />
+            )}
           </div>
 
           {/* CỘT PHẢI: Thông tin & Tài liệu */}

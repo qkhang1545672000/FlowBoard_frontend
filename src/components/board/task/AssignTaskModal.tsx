@@ -79,7 +79,16 @@ export function AssignTaskModal({
 
   if (!isOpen || typeof window === "undefined") return null;
 
+  const isBoardLeaderMember = (member: any) => {
+    const role = String(member?.role ?? member?.boardRole ?? "")
+      .trim()
+      .toUpperCase();
+    return role === "BOARD_LEADER" || role === "LEADER";
+  };
+
   const filterBySearch = (member: any) => {
+    if (isBoardLeaderMember(member)) return false;
+
     const query = searchQuery.toLowerCase();
     const name = member.user?.name?.toLowerCase() || "";
     const email = member.user?.email?.toLowerCase() || "";
@@ -216,7 +225,6 @@ export function AssignTaskModal({
               </div>
             </div>
           )}
-
           {/* Thanh tìm kiếm */}
           <div className="relative shrink-0">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -228,7 +236,6 @@ export function AssignTaskModal({
               className="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
             />
           </div>
-
           {/* Danh sách thành viên trong Board */}
           <div className="space-y-2">
             <div className="text-xs font-medium text-slate-400 px-1">

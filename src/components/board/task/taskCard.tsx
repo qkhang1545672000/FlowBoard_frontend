@@ -5,7 +5,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Task } from "@/types/column";
-import { Clock, Lock, MoreVertical, Edit3, Trash2 } from "lucide-react";
+import { Clock, Lock, MoreVertical, Edit3, Trash2, UserPlus } from "lucide-react";
 import { TaskPriority } from "@/types";
 import { useBoardPermission } from "../useBoardPermission";
 import { useBoardStore } from "@/store/useBoardStore";
@@ -142,7 +142,7 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
   const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
   const [isPriorityOpen, setIsPriorityOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const { data: boardDetail, isLoading, error, isError } = useBoardDetail();
+  const { data: boardDetail } = useBoardDetail();
 
   // 🟢 State cho tính năng Sửa tên trực tiếp
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -167,7 +167,7 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
   const isAssignee = isTaskLeader || user?.role === "ADMIN" || isOwn || isOwnWorkspace;
   const canDrag = isAssignee && !isLockedByOther;
 
-  const memberTask = task.members.map((t) => t.user);
+  const memberTask = (task.members || []).map((t) => t.user);
 
   const { progress: progressValue, timeRemaining, isOverdue } = useRealtimeProgress(task);
 
@@ -294,6 +294,21 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
     );
   }
 
+  const renderMemberTrigger = () => {
+    if (task.members && task.members.length > 0) {
+      return <GroupChatAvatar participants={memberTask} type="chat" maxVisible={3} />;
+    }
+
+    return (
+      <button
+        type="button"
+        aria-label="Thêm thành viên vào task"
+        className="w-6 h-6 rounded-full border border-dashed border-slate-500 hover:border-cyan-400 bg-slate-900/80 hover:bg-cyan-500/15 text-slate-400 hover:text-cyan-300 flex items-center justify-center transition-colors">
+        <UserPlus className="w-3.5 h-3.5" />
+      </button>
+    );
+  };
+
   return (
     <>
       <div
@@ -346,15 +361,9 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 }}
                 onMouseDown={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                title="Giao nhiệm vụ"
+                title="Thêm / phân công thành viên"
                 className="cursor-pointer transition-transform hover:scale-105 shrink-0">
-                {task.members.length > 0 ? (
-                  <GroupChatAvatar participants={memberTask} type="chat" maxVisible={3} />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-red-600 text-white font-bold flex items-center justify-center text-[10px] shadow-md">
-                    K
-                  </div>
-                )}
+                {renderMemberTrigger()}
               </div>
             </div>
 
@@ -546,15 +555,9 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 }}
                 onMouseDown={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                title="Giao nhiệm vụ"
+                title="Thêm / phân công thành viên"
                 className="cursor-pointer transition-transform hover:scale-105">
-                {task.members.length > 0 ? (
-                  <GroupChatAvatar participants={memberTask} type="chat" maxVisible={3} />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-red-600 text-white font-bold flex items-center justify-center text-[10px] shadow-md">
-                    K
-                  </div>
-                )}
+                {renderMemberTrigger()}
               </div>
             </div>
           </div>

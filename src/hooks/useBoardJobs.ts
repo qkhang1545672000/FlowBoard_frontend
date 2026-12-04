@@ -8,6 +8,7 @@ import {
 } from "@/services/board-job.service";
 import { BoardJobItem } from "@/components/workspace/BoardAssignedJobsModal";
 import { WorkspaceAssignedJobRow } from "@/components/workspace/WorkspaceAssignedJobsModal";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 
 const getErrorMessage = (error: unknown, fallback = "Đã có lỗi xảy ra") => {
   const message = (
@@ -49,12 +50,15 @@ export const useWorkspaceBoardJobs = (
 // Tạo hạng mục kiểm tra / công việc cho Board
 export const useCreateBoardJob = (boardId: string) => {
   const queryClient = useQueryClient();
-
+  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   return useMutation({
     mutationFn: (dto: CreateBoardJobPayload) => boardJobService.createJob(boardId, dto),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["board-jobs", boardId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["workspace-jobs", workspaceId],
       });
       toast.success("Thêm công việc giao thành công!");
     },

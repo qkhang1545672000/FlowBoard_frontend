@@ -1,26 +1,36 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Check, Pencil, Plus, ShieldAlert, UserCheck, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Check, Pencil, Plus, UserCheck, X } from "lucide-react";
 import { TaskChecklistItem } from "./TaskChecklistItem";
+import { SubTaskFilesModal } from "./SubTaskFilesModal";
 import {
   useSubTasks,
   useCreateSubTask,
   useUpdateSubTask,
   useDeleteSubTask,
 } from "@/hooks/useSubTask";
-import { SubTaskItem, SubTaskSource } from "@/services/sub-task.service";
+import { SubTaskItem, SubTaskSource, SubTaskStatus } from "@/services/sub-task.service";
 import { useBoardStore } from "@/store/useBoardStore";
 import { Task } from "@/types/column";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { useBoardPermission } from "../useBoardPermission";
+import { useWorkspacePermission } from "@/components/workspace/useWorkspacePermission";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import { useTaskPermission } from "./useTaskPermission";
+
+export type ChecklistSourceFilter = "ALL" | "TASK_LEADER" | "BOARD_REQUIRED";
 
 interface TaskChecklistTabProps {
   task: Task;
+  filterSource?: ChecklistSourceFilter;
 }
 
-const isRequiredSubTask = (item: SubTaskItem) =>
-  Boolean(item.isRequired || item.source === SubTaskSource.BOARD_REQUIRED);
+const isBoardRequiredSubTask = (item: SubTaskItem) =>
+  item.source === SubTaskSource.BOARD_REQUIRED;
+
+const isCompletedSubTask = (status?: SubTaskStatus | string | null) =>
+  status === SubTaskStatus.PASSED;
 
 const getAssignerLabel = (item: SubTaskItem) => {
   const assigner = item.assignedBy ?? item.updatedBy;
@@ -46,29 +56,40 @@ const formatAssignedTime = (assignedAt?: string | null) => {
   });
 };
 
-export function TaskChecklistTab({ task }: TaskChecklistTabProps) {
+export function TaskChecklistTab({ task, filterSource = "ALL" }: TaskChecklistTabProps) {
   const boardId = useBoardStore((state) => state.activeBoardId) ?? "";
+  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
   const { isOwn: isBoardLeader } = useBoardPermission(boardId);
+  const { isOwn: isWorkspaceOwner } = useWorkspacePermission(workspaceId);
+  const { isTaskLeader: isTaskLeader } = useTaskPermission(boardId, task.id);
+  const isPermission = Boolean(isWorkspaceOwner || isBoardLeader);
 
   const [newChecklistText, setNewChecklistText] = useState("");
-  const [markAsRequired, setMarkAsRequired] = useState(Boolean(isBoardLeader));
-
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [activeFileSubTaskId, setActiveFileSubTaskId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setMarkAsRequired(Boolean(isBoardLeader));
-  }, [isBoardLeader]);
-
-  // Gọi hooks quản lý SubTask
-  const { data: checklistItems = [], isLoading } = useSubTasks(task.id);
+  const { data: allSubTasks = [], isLoading } = useSubTasks(task.id);
 
   const createSubTaskMutation = useCreateSubTask(task.id, { boardId });
   const updateSubTaskMutation = useUpdateSubTask(task.id, { boardId });
   const deleteSubTaskMutation = useDeleteSubTask(task.id, { boardId });
 
+  const checklistItems = useMemo(() => {
+    if (filterSource === "BOARD_REQUIRED") {
+      return allSubTasks.filter(isBoardRequiredSubTask);
+    }
+    if (filterSource === "TASK_LEADER") {
+      return allSubTasks.filter((item) => !isBoardRequiredSubTask(item));
+    }
+    return allSubTasks;
+  }, [allSubTasks, filterSource]);
+
+  const activeFileSubTask =
+    allSubTasks.find((item) => item.id === activeFileSubTaskId) ?? null;
+
   const canEditItemTitle = (item: SubTaskItem) => {
-    if (isRequiredSubTask(item)) {
+    if (isBoardRequiredSubTask(item)) {
       return Boolean(isBoardLeader);
     }
     return true;
@@ -114,16 +135,17 @@ export function TaskChecklistTab({ task }: TaskChecklistTabProps) {
     e.preventDefault();
     if (!newChecklistText.trim()) return;
 
-    const shouldBeRequired = Boolean(isBoardLeader && markAsRequired);
+    const targetSource =
+      filterSource === "BOARD_REQUIRED"
+        ? SubTaskSource.BOARD_REQUIRED
+        : SubTaskSource.TASK_LEADER;
 
     createSubTaskMutation.mutate(
       {
         taskId: task.id,
         title: newChecklistText.trim(),
-        source: shouldBeRequired
-          ? SubTaskSource.BOARD_REQUIRED
-          : SubTaskSource.TASK_LEADER,
-        isRequired: shouldBeRequired,
+        status: SubTaskStatus.PENDING,
+        source: targetSource,
       },
       {
         onSuccess: () => {
@@ -133,9 +155,10 @@ export function TaskChecklistTab({ task }: TaskChecklistTabProps) {
     );
   };
 
-  const completedCount = checklistItems.filter((i) => i.completed).length;
+  const completedCount = checklistItems.filter((i) =>
+    isCompletedSubTask(i.status),
+  ).length;
   const totalCount = checklistItems.length;
-  const requiredCount = checklistItems.filter(isRequiredSubTask).length;
   const progressPercent = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
 
   if (isLoading) {
@@ -148,14 +171,10 @@ export function TaskChecklistTab({ task }: TaskChecklistTabProps) {
       <div className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-3.5 space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-slate-200">
-            Danh sách công việc ({completedCount}/{totalCount} hoàn thành)
+            {filterSource === "BOARD_REQUIRED"
+              ? `SubTask Board giao (${completedCount}/${totalCount} đạt)`
+              : `Danh sách công việc (${completedCount}/${totalCount} hoàn thành)`}
           </span>
-          {requiredCount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-medium">
-              <ShieldAlert className="w-3 h-3" />
-              {requiredCount} bắt buộc
-            </span>
-          )}
         </div>
         <div className="w-full bg-slate-700/60 h-2 rounded-full overflow-hidden">
           <div
@@ -167,158 +186,158 @@ export function TaskChecklistTab({ task }: TaskChecklistTabProps) {
 
       {/* Danh sách các mục công việc */}
       <div className="space-y-2.5 flex-1 overflow-y-auto pr-1">
-        {checklistItems.map((item, index) => {
-          const required = isRequiredSubTask(item);
-          const allowEditTitle = canEditItemTitle(item);
-          const isEditingThis = editingId === item.id;
-          const assignerLabel = getAssignerLabel(item);
-          const assignedTimeText = formatAssignedTime(item.assignedAt);
+        {checklistItems.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-500 rounded-xl border border-dashed border-slate-800">
+            {filterSource === "BOARD_REQUIRED"
+              ? "Chưa có sub-task nào do Board giao cho task này."
+              : "Chưa có mục công việc nào."}
+          </div>
+        ) : (
+          checklistItems.map((item, index) => {
+            const isBoardRequired = isBoardRequiredSubTask(item);
+            const allowEditTitle = canEditItemTitle(item);
+            const isEditingThis = editingId === item.id;
+            const assignerLabel = getAssignerLabel(item);
+            const assignedTimeText = formatAssignedTime(item.assignedAt);
+            const fileCount = item.files?.length ?? 0;
 
-          return (
-            <div
-              key={item.id}
-              className={`rounded-xl border transition-colors ${
-                required
-                  ? "bg-amber-950/15 border-amber-500/35"
-                  : "bg-slate-900/40 border-slate-800/80"
-              }`}>
-              {/* Thanh thông tin truy vết: Bắt buộc + Người giao + Nút sửa tên (nếu được phép) */}
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2 pb-1 text-[11px] border-b border-slate-800/60">
-                <div className="flex items-center gap-1.5 text-slate-400">
-                  <UserCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                  <span className="truncate">{assignerLabel}</span>
-                  {assignedTimeText && (
-                    <span className="text-slate-500">· {assignedTimeText}</span>
-                  )}
+            return (
+              <div
+                key={item.id}
+                className="rounded-xl border transition-colors bg-slate-900/40 border-slate-800/80">
+                {/* Thanh thông tin truy vết */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2 pb-1 text-[11px] border-b border-slate-800/60">
+                  <div className="flex items-center gap-1.5 text-slate-400">
+                    <UserCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span className="truncate">{assignerLabel}</span>
+                    {assignedTimeText && (
+                      <span className="text-slate-500">· {assignedTimeText}</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {allowEditTitle && !isEditingThis && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditTitle(item)}
+                        title={
+                          isBoardRequired
+                            ? "Board Leader sửa tên mục từ Board"
+                            : "Sửa tên công việc con"
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-medium transition-colors">
+                        <Pencil className="w-2.5 h-2.5" />
+                        <span>Sửa tên</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  {allowEditTitle && !isEditingThis && (
+                {/* Form sửa tên nhanh */}
+                {isEditingThis && (
+                  <div className="flex items-center gap-2 px-3 py-2 bg-slate-800/70 border-b border-slate-700/70">
+                    <input
+                      type="text"
+                      value={editingTitle}
+                      onChange={(e) => setEditingTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSaveTitle(item);
+                        } else if (e.key === "Escape") {
+                          handleCancelEditTitle();
+                        }
+                      }}
+                      autoFocus
+                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
+                    />
                     <button
                       type="button"
-                      onClick={() => handleStartEditTitle(item)}
-                      title={
-                        required
-                          ? "Board Leader sửa tên mục bắt buộc"
-                          : "Sửa tên công việc con"
-                      }
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-medium transition-colors">
-                      <Pencil className="w-2.5 h-2.5" />
-                      <span>Sửa tên</span>
+                      disabled={!editingTitle.trim() || updateSubTaskMutation.isPending}
+                      onClick={() => handleSaveTitle(item)}
+                      title="Lưu tên"
+                      className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition-colors">
+                      <Check className="w-3.5 h-3.5" />
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={handleCancelEditTitle}
+                      title="Hủy"
+                      className="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
 
-                  {required ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold text-[10px]">
-                      <ShieldAlert className="w-3 h-3" />
-                      Bắt buộc
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px]">
-                      Tùy chọn
-                    </span>
-                  )}
-                </div>
+                {/* Nội dung chính của từng sub-task */}
+                <TaskChecklistItem
+                  item={item}
+                  index={index}
+                  task={task}
+                  fileCount={fileCount}
+                  onOpenFiles={() => setActiveFileSubTaskId(item.id)}
+                  onRequestReview={(nextStatus) =>
+                    updateSubTaskMutation.mutate({
+                      subTaskId: item.id,
+                      dto: { status: nextStatus },
+                    })
+                  }
+                  onUpdateAssignee={(memberId) =>
+                    updateSubTaskMutation.mutate({
+                      subTaskId: item.id,
+                      dto: { assigneeId: memberId },
+                    })
+                  }
+                  onSaveDates={(start, due) =>
+                    updateSubTaskMutation.mutate({
+                      subTaskId: item.id,
+                      dto: { startDate: start, dueDate: due },
+                    })
+                  }
+                  onDelete={() => deleteSubTaskMutation.mutate(item.id)}
+                />
               </div>
-
-              {/* Form sửa tên nhanh khi đang bật chế độ sửa */}
-              {isEditingThis && (
-                <div className="flex items-center gap-2 px-3 py-2 bg-slate-800/70 border-b border-slate-700/70">
-                  <input
-                    type="text"
-                    value={editingTitle}
-                    onChange={(e) => setEditingTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleSaveTitle(item);
-                      } else if (e.key === "Escape") {
-                        handleCancelEditTitle();
-                      }
-                    }}
-                    autoFocus
-                    className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-                  />
-                  <button
-                    type="button"
-                    disabled={!editingTitle.trim() || updateSubTaskMutation.isPending}
-                    onClick={() => handleSaveTitle(item)}
-                    title="Lưu tên"
-                    className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition-colors">
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCancelEditTitle}
-                    title="Hủy"
-                    className="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              <TaskChecklistItem
-                item={item}
-                index={index}
-                task={task}
-                onToggleComplete={() =>
-                  updateSubTaskMutation.mutate({
-                    subTaskId: item.id,
-                    dto: { completed: !item.completed },
-                  })
-                }
-                onUpdateAssignee={(memberId) =>
-                  updateSubTaskMutation.mutate({
-                    subTaskId: item.id,
-                    dto: { assigneeId: memberId },
-                  })
-                }
-                onSaveDates={(start, due) =>
-                  updateSubTaskMutation.mutate({
-                    subTaskId: item.id,
-                    dto: { startDate: start, dueDate: due },
-                  })
-                }
-                onDelete={() => deleteSubTaskMutation.mutate(item.id)}
-              />
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
 
       {/* Ô thêm mục mới nhanh */}
-      <form onSubmit={handleAddChecklist} className="pt-2 shrink-0 space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-slate-400">Thêm mục mới...</span>
-          {isBoardLeader && (
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={markAsRequired}
-                onChange={(e) => setMarkAsRequired(e.target.checked)}
-                className="rounded border-amber-500/50 bg-slate-800 text-amber-500 focus:ring-0"
-              />
-              <span>Bắt buộc</span>
-            </label>
-          )}
-        </div>
+      {(isPermission || (isTaskLeader && filterSource !== "BOARD_REQUIRED")) && (
+        <form onSubmit={handleAddChecklist} className="pt-2 shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-slate-400">
+              {filterSource === "BOARD_REQUIRED"
+                ? "Thêm SubTask từ Board..."
+                : "Thêm mục mới..."}
+            </span>
+          </div>
 
-        <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/70 rounded-xl px-3 py-1.5 focus-within:border-indigo-500 transition-colors">
-          <input
-            type="text"
-            value={newChecklistText}
-            onChange={(e) => setNewChecklistText(e.target.value)}
-            placeholder="Viết tên công việc..."
-            className="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={!newChecklistText.trim() || createSubTaskMutation.isPending}
-            className="p-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition-all shrink-0">
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-      </form>
+          <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/70 rounded-xl px-3 py-1.5 focus-within:border-indigo-500 transition-colors">
+            <input
+              type="text"
+              value={newChecklistText}
+              onChange={(e) => setNewChecklistText(e.target.value)}
+              placeholder="Viết tên công việc..."
+              className="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!newChecklistText.trim() || createSubTaskMutation.isPending}
+              className="p-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition-all shrink-0">
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Modal quản lý danh sách file của SubTask */}
+      <SubTaskFilesModal
+        subTask={activeFileSubTask}
+        taskId={task.id}
+        boardId={boardId}
+        onClose={() => setActiveFileSubTaskId(null)}
+      />
     </div>
   );
 }

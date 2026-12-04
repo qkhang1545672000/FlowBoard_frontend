@@ -2,7 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   CreateSubTaskPayload,
+  ReviewSubTaskPayload,
+  SubTaskFileItem,
   SubTaskItem,
+  SubTaskStatus,
   subTaskService,
   UpdateSubTaskPayload,
 } from "@/services/sub-task.service";
@@ -23,6 +26,7 @@ const getErrorMessage = (error: unknown, fallback = "Đã có lỗi xảy ra") =
 export const subTaskKeys = {
   all: ["sub-tasks"] as const,
   byTask: (taskId?: string) => ["sub-tasks", taskId] as const,
+  files: (subTaskId?: string) => ["sub-task-files", subTaskId] as const,
 };
 
 // Lấy danh sách công việc con theo Task ID
@@ -64,7 +68,7 @@ export const useCreateSubTask = (taskId: string, options?: { boardId?: string })
   });
 };
 
-// Cập nhật công việc con (tên, trạng thái, người làm, thời gian, vị trí, source/isRequired)
+// Cập nhật công việc con (tên, trạng thái, người làm, nhận xét, thời gian, vị trí, source)
 export const useUpdateSubTask = (
   taskId: string,
   options?: { boardId?: string; silentToast?: boolean },
@@ -100,8 +104,44 @@ export const useUpdateSubTask = (
   });
 };
 
-// Bật / tắt nhanh trạng thái hoàn thành
-export const useToggleSubTaskCompleted = (
+// Đánh giá và ghi lời nhận xét cho SubTask
+export const useReviewSubTask = (
+  taskId: string,
+  options?: { boardId?: string; silentToast?: boolean },
+) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      subTaskId,
+      dto,
+    }: {
+      subTaskId: string;
+      dto: ReviewSubTaskPayload;
+      targetTaskId?: string;
+    }) => subTaskService.reviewSubTask(subTaskId, dto),
+    onSuccess: (_, variables) => {
+      const effectiveTaskId = variables.targetTaskId ?? taskId;
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.byTask(effectiveTaskId),
+      });
+      if (options?.boardId) {
+        queryClient.invalidateQueries({
+          queryKey: ["board", options.boardId],
+        });
+      }
+      if (!options?.silentToast) {
+        toast.success("Đã lưu đánh giá và nhận xét!");
+      }
+    },
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, "Đánh giá công việc con thất bại"));
+    },
+  });
+};
+
+// Cập nhật nhanh trạng thái SubTask
+export const useUpdateSubTaskStatus = (
   taskId: string,
   options?: { boardId?: string },
 ) => {
@@ -110,12 +150,12 @@ export const useToggleSubTaskCompleted = (
   return useMutation({
     mutationFn: ({
       subTaskId,
-      completed,
+      status,
     }: {
       subTaskId: string;
-      completed: boolean;
+      status: SubTaskStatus;
       targetTaskId?: string;
-    }) => subTaskService.toggleCompleted(subTaskId, completed),
+    }) => subTaskService.updateStatus(subTaskId, status),
     onSuccess: (_, variables) => {
       const effectiveTaskId = variables.targetTaskId ?? taskId;
       queryClient.invalidateQueries({
@@ -132,6 +172,9 @@ export const useToggleSubTaskCompleted = (
     },
   });
 };
+
+// Giữ alias này nếu có chỗ đang import tên cũ, nhưng dùng status: SubTaskStatus
+export const useToggleSubTaskCompleted = useUpdateSubTaskStatus;
 
 // Phân công hoặc gỡ người làm (assigneeId = null để gỡ)
 export const useAssignSubTask = (taskId: string, options?: { boardId?: string }) => {
@@ -187,6 +230,123 @@ export const useDeleteSubTask = (taskId: string, options?: { boardId?: string })
     },
     onError: (error: unknown) => {
       toast.error(getErrorMessage(error, "Xóa công việc con thất bại"));
+    },
+  });
+};
+
+// Lấy danh sách file minh chứng của SubTask
+export const useSubTaskFiles = (subTaskId?: string, options?: { enabled?: boolean }) => {
+  const isEnabled =
+    options?.enabled !== undefined ? options.enabled && !!subTaskId : !!subTaskId;
+
+  return useQuery<SubTaskFileItem[]>({
+    queryKey: subTaskKeys.files(subTaskId),
+    queryFn: () => subTaskService.getSubTaskFiles(subTaskId!),
+    enabled: isEnabled,
+  });
+};
+
+// Tải file minh chứng lên SubTask
+export const useUploadSubTaskFile = (taskId: string, options?: { boardId?: string }) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      subTaskId,
+      file,
+      onProgress,
+    }: {
+      subTaskId: string;
+      file: File;
+      targetTaskId?: string;
+      onProgress?: (percent: number) => void;
+    }) => subTaskService.uploadFile(subTaskId, file, onProgress),
+    onSuccess: (_, variables) => {
+      const effectiveTaskId = variables.targetTaskId ?? taskId;
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.files(variables.subTaskId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.byTask(effectiveTaskId),
+      });
+      if (options?.boardId) {
+        queryClient.invalidateQueries({
+          queryKey: ["board", options.boardId],
+        });
+      }
+      toast.success("Tải file minh chứng thành công!");
+    },
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, "Tải file minh chứng thất bại"));
+    },
+  });
+};
+
+export const useReplaceSubTaskFile = (taskId: string, options?: { boardId?: string }) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      fileId,
+      file,
+      onProgress,
+    }: {
+      fileId: string;
+      subTaskId: string;
+      file: File;
+      targetTaskId?: string;
+      onProgress?: (percent: number) => void;
+    }) => subTaskService.replaceFile(fileId, file, onProgress),
+    onSuccess: (_, variables) => {
+      const effectiveTaskId = variables.targetTaskId ?? taskId;
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.files(variables.subTaskId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.byTask(effectiveTaskId),
+      });
+      if (options?.boardId) {
+        queryClient.invalidateQueries({
+          queryKey: ["board", options.boardId],
+        });
+      }
+      toast.success("Thay thế file minh chứng thành công!");
+    },
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, "Thay thế file minh chứng thất bại"));
+    },
+  });
+};
+
+// Xóa một file minh chứng của SubTask
+export const useDeleteSubTaskFile = (taskId: string, options?: { boardId?: string }) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      fileId,
+    }: {
+      fileId: string;
+      subTaskId: string;
+      targetTaskId?: string;
+    }) => subTaskService.deleteFile(fileId),
+    onSuccess: (_, variables) => {
+      const effectiveTaskId = variables.targetTaskId ?? taskId;
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.files(variables.subTaskId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: subTaskKeys.byTask(effectiveTaskId),
+      });
+      if (options?.boardId) {
+        queryClient.invalidateQueries({
+          queryKey: ["board", options.boardId],
+        });
+      }
+      toast.success("Đã xóa file minh chứng!");
+    },
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, "Xóa file minh chứng thất bại"));
     },
   });
 };

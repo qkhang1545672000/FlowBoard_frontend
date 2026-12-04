@@ -9,13 +9,14 @@ import {
   XCircle,
   Clock,
   FileText,
-  Upload,
+  Paperclip,
   Calendar,
   Pencil,
   Trash2,
   Check,
   RotateCcw,
   Send,
+  MessageSquareQuote,
 } from "lucide-react";
 import {
   useBoardJobs,
@@ -28,7 +29,6 @@ import {
 } from "@/hooks/useBoardJobs";
 import { Board } from "@/types/board";
 import { TaskDateRangePopover } from "../board/task/TaskDateRangePopover";
-import { useAuthStore } from "@/store/useAuthStore";
 import { useWorkspacePermission } from "./useWorkspacePermission";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { useBoardPermission } from "../board/useBoardPermission";
@@ -46,7 +46,6 @@ export interface BoardJobFileItem {
 export interface BoardJobItem {
   id: string;
   boardId: string;
-
   content: string;
   status: BoardJobStatus;
   feedback?: string | null;
@@ -148,25 +147,25 @@ function getStatusBadge(status: BoardJobStatus) {
       return {
         label: "Đạt",
         className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-        icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />,
+        icon: <CheckCircle2 className="w-3 h-3 text-emerald-400" />,
       };
     case "FAILED":
       return {
         label: "Chưa đạt",
         className: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-        icon: <XCircle className="w-3.5 h-3.5 text-rose-400" />,
+        icon: <XCircle className="w-3 h-3 text-rose-400" />,
       };
     case "REVIEW_REQUESTED":
       return {
-        label: "Yêu cầu đánh giá",
-        className: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-        icon: <Clock className="w-3.5 h-3.5 text-amber-400" />,
+        label: "Chờ duyệt",
+        className: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        icon: <Clock className="w-3 h-3 text-sky-400" />,
       };
     default:
       return {
         label: "Chờ kiểm tra",
         className: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-        icon: <Clock className="w-3.5 h-3.5 text-amber-400" />,
+        icon: <Clock className="w-3 h-3 text-amber-400" />,
       };
   }
 }
@@ -218,6 +217,7 @@ export function BoardAssignedJobsModal({
   const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
   const { isOwn: isOwnWorspace } = useWorkspacePermission(workspaceId);
   const { isOwn: isBoardLeader } = useBoardPermission(board.id);
+
   const sourceJobs: BoardJobItem[] =
     jobs ?? (boardId ? (fetchedJobs ?? []) : DEFAULT_MOCK_JOBS);
   const effectiveLoading = isLoading ?? (shouldFetchFromApi && isFetchingJobs);
@@ -225,9 +225,9 @@ export function BoardAssignedJobsModal({
   const [localJobs, setLocalJobs] = useState<BoardJobItem[]>(sourceJobs);
   const [filterStatus, setFilterStatus] = useState<"ALL" | BoardJobStatus>("ALL");
   const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
-  // State form thêm công việc (nằm phía dưới)
+
+  // State form thêm công việc
   const [content, setContent] = useState("");
-  const [enableSchedule, setEnableSchedule] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [dueDate, setDueDate] = useState("");
 
@@ -283,14 +283,6 @@ export function BoardAssignedJobsModal({
 
   const passedCount = localJobs.filter((j) => j.status === "PASSED").length;
 
-  const handleToggleSchedule = (checked: boolean) => {
-    setEnableSchedule(checked);
-    if (!checked) {
-      setStartDate("");
-      setDueDate("");
-    }
-  };
-
   // 1. Thêm công việc
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -328,7 +320,6 @@ export function BoardAssignedJobsModal({
       setContent("");
       setStartDate("");
       setDueDate("");
-      setEnableSchedule(false);
     } finally {
       setSubmitting(false);
     }
@@ -436,21 +427,55 @@ export function BoardAssignedJobsModal({
           },
           targetBoardId: boardId,
         });
+      }
+
+      setLocalJobs((prev) =>
+        prev.map((j) =>
+          j.id === jobId
+            ? {
+                ...j,
+                status,
+                feedback: feedbackText !== undefined ? feedbackText : j.feedback,
+                reviewedAt:
+                  status === "PASSED" || status === "FAILED"
+                    ? new Date().toISOString()
+                    : null,
+              }
+            : j,
+        ),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 5. Gửi riêng nhận xét feedback
+  const handleSendFeedback = async (job: BoardJobItem) => {
+    const rawFeedback =
+      feedbackMap[job.id] !== undefined ? feedbackMap[job.id] : (job.feedback ?? "");
+    const feedbackText = rawFeedback.trim();
+    if (!feedbackText) return;
+
+    setSubmitting(true);
+    try {
+      if (onReviewJob) {
+        await onReviewJob({
+          jobId: job.id,
+          status: job.status,
+          feedback: feedbackText,
+        });
+      } else if (boardId) {
+        await reviewJobMutation.mutateAsync({
+          jobId: job.id,
+          dto: {
+            status: job.status,
+            feedback: feedbackText,
+          },
+          targetBoardId: boardId,
+        });
       } else {
         setLocalJobs((prev) =>
-          prev.map((j) =>
-            j.id === jobId
-              ? {
-                  ...j,
-                  status,
-                  feedback: feedbackText !== undefined ? feedbackText : j.feedback,
-                  reviewedAt:
-                    status === "PASSED" || status === "FAILED"
-                      ? new Date().toISOString()
-                      : null,
-                }
-              : j,
-          ),
+          prev.map((j) => (j.id === job.id ? { ...j, feedback: feedbackText } : j)),
         );
       }
     } finally {
@@ -510,46 +535,44 @@ export function BoardAssignedJobsModal({
       setSubmitting(false);
     }
   };
-  const parentDueDate = toIsoOrNull(board?.dueDate ?? board?.dueDate ?? null);
-  const parentStartDate = toIsoOrNull(board?.startDate ?? board?.startDate ?? null);
+
+  const parentDueDate = toIsoOrNull(board?.dueDate ?? null);
+  const parentStartDate = toIsoOrNull(board?.startDate ?? null);
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3"
       onClick={onClose}>
       <div
-        className="relative w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden text-slate-200"
+        className="relative w-full max-w-xl max-h-[85vh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden text-slate-200"
         onClick={(e) => e.stopPropagation()}>
-        {/* Header trên cùng */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/90 shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-white">Công việc giao</h2>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                {passedCount}/{localJobs.length} đạt
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5 truncate max-w-md">
-              Board: <span className="text-slate-200 font-medium">{boardTitle}</span>
-            </p>
+        {/* Header gọn 1 dòng */}
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-slate-800 bg-slate-900/95 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-sm font-bold text-white shrink-0">Công việc giao</h2>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">
+              {passedCount}/{localJobs.length} đạt
+            </span>
+            <span className="text-slate-600">•</span>
+            <span className="text-xs text-slate-400 truncate">{boardTitle}</span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
             aria-label="Đóng modal">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Bộ lọc trạng thái */}
-        <div className="flex items-center gap-2 px-5 py-2.5 border-b border-slate-800/80 bg-slate-900/60 overflow-x-auto text-xs shrink-0">
+        {/* Bộ lọc trạng thái gọn */}
+        <div className="flex items-center gap-1.5 px-4 py-2 border-b border-slate-800/80 bg-slate-900/60 overflow-x-auto text-[11px] shrink-0">
           {(
             [
               { key: "ALL", label: `Tất cả (${localJobs.length})` },
               { key: "PENDING", label: "Chờ kiểm tra" },
-              { key: "REVIEW_REQUESTED", label: "Yêu cầu đánh giá" },
+              { key: "REVIEW_REQUESTED", label: "Chờ duyệt" },
               { key: "PASSED", label: "Đạt" },
               { key: "FAILED", label: "Chưa đạt" },
             ] as const
@@ -560,7 +583,7 @@ export function BoardAssignedJobsModal({
                 key={tab.key}
                 type="button"
                 onClick={() => setFilterStatus(tab.key)}
-                className={`px-3 py-1 rounded-lg font-medium transition-colors whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors whitespace-nowrap ${
                   active
                     ? "bg-indigo-600 text-white"
                     : "bg-slate-800/70 text-slate-400 hover:text-slate-200 hover:bg-slate-800"
@@ -571,15 +594,15 @@ export function BoardAssignedJobsModal({
           })}
         </div>
 
-        {/* Phần hiển thị danh sách công việc nằm ở giữa */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-3">
+        {/* Danh sách công việc */}
+        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
           {effectiveLoading ? (
-            <div className="py-10 text-center text-xs text-slate-400">
+            <div className="py-8 text-center text-xs text-slate-400">
               Đang tải danh sách công việc...
             </div>
           ) : filteredJobs.length === 0 ? (
-            <div className="py-10 text-center rounded-xl border border-dashed border-slate-800 text-xs text-slate-500">
-              Chưa có công việc nào cho board này.
+            <div className="py-8 text-center rounded-xl border border-dashed border-slate-800 text-xs text-slate-500">
+              Chưa có công việc nào phù hợp.
             </div>
           ) : (
             filteredJobs.map((job) => {
@@ -588,90 +611,105 @@ export function BoardAssignedJobsModal({
               const isEditing = editingJobId === job.id;
               const isConfirmDelete = confirmDeleteJobId === job.id;
               const hasAnyDate = Boolean(job.startDate || job.dueDate);
+              const fileCount = job.files?.length ?? 0;
+              const isReviewRequested = job.status === "REVIEW_REQUESTED";
+              const currentFeedbackInput =
+                feedbackMap[job.id] !== undefined
+                  ? feedbackMap[job.id]
+                  : (job.feedback ?? "");
 
               return (
                 <div
                   key={job.id}
-                  className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60 space-y-2.5">
+                  className="px-3 py-2.5 rounded-xl bg-slate-800/45 border border-slate-700/60 space-y-2">
                   {isEditing ? (
-                    /* Chế độ sửa công việc */
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       <input
                         type="text"
                         value={editContent}
                         onChange={(e) => setEditContent(e.target.value)}
-                        className="w-full rounded-lg bg-slate-900/90 border border-indigo-500/60 px-3 py-1.5 text-xs text-slate-100 focus:outline-none"
+                        className="w-full rounded-lg bg-slate-900/90 border border-indigo-500/60 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
                       />
 
-                      <label className="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={editEnableSchedule}
-                          onChange={(e) => {
-                            setEditEnableSchedule(e.target.checked);
-                            if (!e.target.checked) {
-                              setEditStartDate("");
-                              setEditDueDate("");
-                            }
-                          }}
-                          className="rounded border-slate-600 bg-slate-900 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        <span>Thiết lập thời gian (bắt đầu / hạn kiểm tra)</span>
-                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={editEnableSchedule}
+                            onChange={(e) => {
+                              setEditEnableSchedule(e.target.checked);
+                              if (!e.target.checked) {
+                                setEditStartDate("");
+                                setEditDueDate("");
+                              }
+                            }}
+                            className="rounded border-slate-600 bg-slate-900 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span>Mốc thời gian</span>
+                        </label>
 
-                      {editEnableSchedule && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
-                            <span>Bắt đầu</span>
+                        {editEnableSchedule && (
+                          <div className="flex items-center gap-1.5 text-[11px]">
                             <input
                               type="date"
                               value={editStartDate}
                               onChange={(e) => setEditStartDate(e.target.value)}
-                              className="rounded-lg bg-slate-900/90 border border-slate-700 px-2.5 py-1 text-xs text-slate-200"
+                              className="rounded-md bg-slate-900/90 border border-slate-700 px-2 py-0.5 text-xs text-slate-200"
                             />
-                          </label>
-                          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
-                            <span>Hạn kiểm tra</span>
+                            <span className="text-slate-500">→</span>
                             <input
                               type="date"
                               value={editDueDate}
                               onChange={(e) => setEditDueDate(e.target.value)}
-                              className="rounded-lg bg-slate-900/90 border border-slate-700 px-2.5 py-1 text-xs text-slate-200"
+                              className="rounded-md bg-slate-900/90 border border-slate-700 px-2 py-0.5 text-xs text-slate-200"
                             />
-                          </label>
-                        </div>
-                      )}
+                          </div>
+                        )}
 
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={handleCancelEdit}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
-                          Hủy
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy || !editContent.trim()}
-                          onClick={() => handleSaveEdit(job.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium">
-                          <Check className="w-3.5 h-3.5" />
-                          Lưu sửa
-                        </button>
+                        <div className="flex items-center gap-1.5 ml-auto">
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy || !editContent.trim()}
+                            onClick={() => handleSaveEdit(job.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-[11px] font-medium">
+                            <Check className="w-3 h-3" />
+                            Lưu
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : (
-                    /* Chế độ xem bình thường */
                     <>
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-sm font-medium text-slate-100 leading-snug">
-                          {job.content}
-                        </p>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${badge.className}`}>
-                            {badge.icon}
-                            {badge.label}
-                          </span>
+                      {/* Hàng 1: Nội dung + Badge trạng thái + Actions gọn */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-xs font-medium text-slate-100 leading-snug">
+                            {job.content}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${badge.className}`}>
+                              {badge.icon}
+                              {badge.label}
+                            </span>
+
+                            {hasAnyDate && (
+                              <span className="inline-flex items-center gap-1 text-slate-400">
+                                <Calendar className="w-3 h-3 text-slate-500" />
+                                {formatDateShort(job.startDate)} →{" "}
+                                {formatDateShort(job.dueDate)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
                           <input
                             id={inputId}
                             type="file"
@@ -680,53 +718,55 @@ export function BoardAssignedJobsModal({
                           />
                           <label
                             htmlFor={inputId}
-                            className="inline-flex items-center gap-1 px-2.5 text-[11px]  py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition-colors">
-                            <Upload className="w-3 h-3 text-indigo-400" />
-                            Đính kèm file
+                            title="Đính kèm file"
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800/90 hover:bg-slate-700 text-[11px] cursor-pointer transition-colors ${
+                              fileCount > 0
+                                ? "text-indigo-300 font-medium"
+                                : "text-slate-400"
+                            }`}>
+                            <Paperclip className="w-3 h-3" />
+                            <span>{fileCount > 0 ? fileCount : "File"}</span>
                           </label>
 
                           {canManage && isOwnWorspace && (
-                            <button
-                              type="button"
-                              onClick={() => handleStartEdit(job)}
-                              title="Sửa công việc"
-                              className="p-1 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-700/60 transition-colors">
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {canManage && isOwnWorspace && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmDeleteJobId(isConfirmDelete ? null : job.id)
-                              }
-                              title="Xóa công việc"
-                              className="p-1 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(job)}
+                                title="Sửa công việc"
+                                className="p-1 rounded-md text-slate-400 hover:text-indigo-300 hover:bg-slate-700/60 transition-colors">
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDeleteJobId(isConfirmDelete ? null : job.id)
+                                }
+                                title="Xóa công việc"
+                                className="p-1 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
 
                       {isConfirmDelete && (
-                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs">
-                          <span className="text-rose-200">
-                            Bạn chắc chắn muốn xóa công việc này?
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[11px]">
+                          <span className="text-rose-200">Xóa công việc này?</span>
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteJobId(null)}
-                              className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">
+                              className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">
                               Hủy
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleConfirmDelete(job.id)}
-                              className="px-2.5 py-1 rounded bg-rose-600 text-white hover:bg-rose-500 font-medium">
-                              Xác nhận xóa
+                              className="px-2 py-0.5 rounded bg-rose-600 text-white hover:bg-rose-500 font-medium">
+                              Xóa
                             </button>
                           </div>
                         </div>
@@ -734,31 +774,19 @@ export function BoardAssignedJobsModal({
                     </>
                   )}
 
-                  {/* Thời gian (chỉ hiện nếu có đặt ngày) & Đính kèm file */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                    {hasAnyDate ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-slate-500" />
-                        {formatDateShort(job.startDate)} → {formatDateShort(job.dueDate)}
-                      </span>
-                    ) : (
-                      <span className="text-slate-500">Không đặt mốc thời gian</span>
-                    )}
-                  </div>
-
-                  {/* Danh sách file đính kèm */}
-                  {job.files && job.files.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {job.files.map((file) => (
+                  {/* File đính kèm dạng chip mảnh */}
+                  {fileCount > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {job.files!.map((file) => (
                         <div
                           key={file.id}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/70 text-[11px] text-indigo-300">
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/70 text-[11px] text-indigo-300">
                           <FileText className="w-3 h-3 shrink-0" />
                           <a
                             href={file.fileUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="truncate max-w-[160px] hover:underline">
+                            className="truncate max-w-[150px] hover:underline">
                             {file.fileName}
                           </a>
                           {canManage && isOwnWorspace && (
@@ -767,7 +795,7 @@ export function BoardAssignedJobsModal({
                               disabled={isBusy}
                               onClick={() => handleRemoveFile(job.id, file.id)}
                               title="Xóa file"
-                              className="text-slate-500 hover:text-rose-400 ml-0.5">
+                              className="text-slate-500 hover:text-rose-400">
                               <X className="w-3 h-3" />
                             </button>
                           )}
@@ -776,82 +804,82 @@ export function BoardAssignedJobsModal({
                     </div>
                   )}
 
-                  {/* Nhận xét hiện tại */}
+                  {/* Nhận xét đã lưu */}
                   {job.feedback && (
-                    <div className="text-xs text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-3 py-2">
-                      <span className="text-slate-400 font-medium">Nhận xét: </span>
-                      {job.feedback}
+                    <div className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-900/75 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                      <MessageSquareQuote className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
+                      <span className="leading-snug">{job.feedback}</span>
                     </div>
                   )}
 
-                  {/* Khung gửi Yêu cầu đánh giá cho Board Leader hoặc Đánh giá Đạt / Chưa đạt cho Workspace */}
+                  {/* Board Leader: chỉ thấy nút Yêu cầu đánh giá, sau khi bấm đổi thành Đã yêu cầu đánh giá */}
                   {isBoardLeader && !isOwnWorspace && (
-                    <div className="pt-2 border-t border-slate-800 flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={feedbackMap[job.id] ?? job.feedback ?? ""}
-                        onChange={(e) =>
-                          setFeedbackMap((prev) => ({
-                            ...prev,
-                            [job.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="Ghi chú kèm yêu cầu đánh giá (tùy chọn)..."
-                        className="flex-1 rounded-lg bg-slate-900/80 border border-slate-700/80 px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
-                      />
+                    <div className="flex justify-end">
                       <button
                         type="button"
-                        disabled={isBusy || job.status === "REVIEW_REQUESTED"}
+                        disabled={isBusy || isReviewRequested}
                         onClick={() => handleReview(job.id, "REVIEW_REQUESTED")}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-50 text-amber-300 border border-amber-500/35 text-xs font-medium transition-colors shrink-0">
-                        <Send className="w-3.5 h-3.5" />
-                        {job.status === "REVIEW_REQUESTED"
-                          ? "Đã yêu cầu đánh giá"
-                          : "Yêu cầu đánh giá"}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-60 text-amber-300 border border-amber-500/35 text-[11px] font-medium transition-colors">
+                        <Send className="w-3 h-3" />
+                        {isReviewRequested ? "Đã yêu cầu đánh giá" : "Yêu cầu đánh giá"}
                       </button>
                     </div>
                   )}
 
+                  {/* Workspace Owner: nhận xét + gửi; Đạt / Chưa đạt chỉ hiện khi trạng thái là REVIEW_REQUESTED */}
                   {isOwnWorspace && (
-                    <div className="pt-2 border-t border-slate-800 flex flex-col sm:flex-row gap-2">
+                    <div className="pt-1.5 border-t border-slate-800/80 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                       <input
                         type="text"
-                        value={feedbackMap[job.id] ?? job.feedback ?? ""}
+                        value={currentFeedbackInput}
                         onChange={(e) =>
                           setFeedbackMap((prev) => ({
                             ...prev,
                             [job.id]: e.target.value,
                           }))
                         }
-                        placeholder="Ghi chú đánh giá đạt / chưa đạt..."
-                        className="flex-1 rounded-lg bg-slate-900/80 border border-slate-700/80 px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+                        placeholder="Nhận xét..."
+                        className="flex-1 min-w-[130px] h-7 rounded-md bg-slate-900/85 border border-slate-700/80 px-2 text-[11px] text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
                       />
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleReview(job.id, "PASSED")}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition-colors">
-                          Đạt
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleReview(job.id, "FAILED")}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-medium transition-colors">
-                          Chưa đạt
-                        </button>
-                        {job.status !== "PENDING" && (
+                      <button
+                        type="button"
+                        disabled={isBusy || !currentFeedbackInput.trim()}
+                        onClick={() => handleSendFeedback(job)}
+                        title="Gửi nhận xét"
+                        className="h-7 inline-flex items-center gap-1 px-2 rounded-md bg-indigo-600/25 hover:bg-indigo-600/40 disabled:opacity-40 text-indigo-200 border border-indigo-500/40 text-[11px] font-medium transition-colors shrink-0">
+                        <Send className="w-3 h-3" />
+                        <span>Gửi</span>
+                      </button>
+
+                      {isReviewRequested && (
+                        <>
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleReview(job.id, "PENDING")}
-                            title="Đưa về Chờ kiểm tra"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors">
-                            <RotateCcw className="w-3.5 h-3.5" />
+                            onClick={() => handleReview(job.id, "PASSED")}
+                            className="h-7 px-2 rounded-md bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium transition-colors shrink-0">
+                            Đạt
                           </button>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleReview(job.id, "FAILED")}
+                            className="h-7 px-2 rounded-md bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-[11px] font-medium transition-colors shrink-0">
+                            Chưa đạt
+                          </button>
+                        </>
+                      )}
+
+                      {job.status !== "PENDING" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleReview(job.id, "PENDING")}
+                          title="Đưa về Chờ kiểm tra"
+                          className="h-7 w-7 inline-flex items-center justify-center rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors shrink-0">
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -860,18 +888,12 @@ export function BoardAssignedJobsModal({
           )}
         </div>
 
-        {/* Thanh thêm công việc nằm ở phía dưới */}
+        {/* Thanh thêm công việc 1 hàng gọn */}
         {isOwnWorspace && (
           <form
             onSubmit={handleCreate}
-            className="px-5 py-3 border-t border-slate-800 bg-slate-900/95 space-y-2 shrink-0">
-            {/* Hàng trên: Checkbox + 2 ô chọn thời gian gọn gàng nằm trên ô nhập */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
-              <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"></label>
-            </div>
-
-            {/* Hàng dưới: Ô nhập nội dung + Nút thêm công việc */}
-            <div className="flex flex-col sm:flex-row gap-2">
+            className="px-4 py-2.5 border-t border-slate-800 bg-slate-900/95 shrink-0">
+            <div className="flex items-center gap-2">
               <TaskDateRangePopover
                 startDate={toIsoOrNull(board.startDate)}
                 dueDate={toIsoOrNull(board.dueDate)}
@@ -880,25 +902,23 @@ export function BoardAssignedJobsModal({
                 isOpen={isDatePopoverOpen}
                 onOpenChange={setIsDatePopoverOpen}
                 onUpdateDates={(newStart, newDue) => {
-                  console.log("newst", newStart);
                   setStartDate(newStart ?? "");
                   setDueDate(newDue ?? "");
                 }}
               />
-
               <input
                 type="text"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="Nhập công việc mới cần thêm..."
-                className="flex-1 h-9 rounded-lg bg-slate-800/80 border border-slate-700 px-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+                className="flex-1 h-8 rounded-lg bg-slate-800/80 border border-slate-700 px-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
               />
               <button
                 type="submit"
                 disabled={isBusy || !content.trim()}
-                className="h-9 inline-flex items-center justify-center gap-1.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium transition-colors shrink-0">
+                className="h-8 inline-flex items-center gap-1 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium transition-colors shrink-0">
                 <Plus className="w-3.5 h-3.5" />
-                Thêm công việc
+                <span>Thêm</span>
               </button>
             </div>
           </form>

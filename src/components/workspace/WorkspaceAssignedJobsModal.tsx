@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   X,
   CheckCircle2,
@@ -12,9 +12,17 @@ import {
   Layers,
   ChevronDown,
   ChevronRight,
+  Trash2,
+  Send,
+  Pencil,
+  RotateCcw,
 } from "lucide-react";
 import { BoardJobItem, BoardJobStatus } from "./BoardAssignedJobsModal";
-import { useWorkspaceBoardJobs, useReviewBoardJob } from "@/hooks/useBoardJobs";
+import {
+  useWorkspaceBoardJobs,
+  useReviewBoardJob,
+  useDeleteBoardJobFile,
+} from "@/hooks/useBoardJobs";
 
 export interface WorkspaceBoardOption {
   id: string;
@@ -41,63 +49,8 @@ interface WorkspaceAssignedJobsModalProps {
     status: BoardJobStatus;
     feedback?: string;
   }) => Promise<void> | void;
+  onDeleteFile?: (fileId: string, jobId?: string) => Promise<void> | void;
 }
-
-const DEFAULT_MOCK_BOARDS: WorkspaceBoardOption[] = [
-  { id: "b-1", title: "Board 01 - Phân tích nghiệp vụ" },
-  { id: "b-2", title: "Board 02 - Thiết kế UI/UX" },
-  { id: "b-3", title: "Board 03 - API & Database" },
-];
-
-const DEFAULT_MOCK_WORKSPACE_JOBS: WorkspaceAssignedJobRow[] = [
-  {
-    id: "wj-1",
-    boardId: "b-1",
-    boardTitle: "Board 01 - Phân tích nghiệp vụ",
-    content: "Chốt đặc tả luồng duyệt đơn & phân quyền vai trò",
-    status: "PASSED",
-    feedback: "Đã duyệt đủ các case ngoại lệ.",
-    startDate: "2026-11-18T00:00:00.000Z",
-    dueDate: "2026-11-24T23:59:59.000Z",
-    files: [{ id: "f-1", fileName: "dac-ta-luong.pdf", fileUrl: "#" }],
-  },
-  {
-    id: "wj-2",
-    boardId: "b-1",
-    boardTitle: "Board 01 - Phân tích nghiệp vụ",
-    content: "Rà soát danh sách trường dữ liệu biểu mẫu tạo đơn",
-    status: "REVIEW_REQUESTED",
-    feedback: null,
-    startDate: "2026-11-22T00:00:00.000Z",
-    dueDate: "2026-11-29T23:59:59.000Z",
-    files: [],
-  },
-  {
-    id: "wj-3",
-    boardId: "b-2",
-    boardTitle: "Board 02 - Thiết kế UI/UX",
-    content: "Hoàn thiện bộ component Dark Theme & responsive mobile",
-    status: "REVIEW_REQUESTED",
-    feedback: null,
-    startDate: "2026-11-25T00:00:00.000Z",
-    dueDate: "2026-12-03T23:59:59.000Z",
-    files: [
-      { id: "f-2", fileName: "figma-handoff-link.txt", fileUrl: "#" },
-      { id: "f-3", fileName: "mobile-preview.png", fileUrl: "#" },
-    ],
-  },
-  {
-    id: "wj-4",
-    boardId: "b-3",
-    boardTitle: "Board 03 - API & Database",
-    content: "Cung cấp báo cáo test hiệu năng endpoint danh sách lớn",
-    status: "FAILED",
-    feedback: "Chưa kèm index cho cột lọc trạng thái khi dữ liệu lớn.",
-    startDate: null,
-    dueDate: null,
-    files: [],
-  },
-];
 
 function getStatusBadge(status: BoardJobStatus) {
   switch (status) {
@@ -135,6 +88,53 @@ function formatDateShort(dateStr?: string | null) {
   return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
 }
 
+interface JobFileChipProps {
+  file: { id: string; fileName: string; fileUrl: string };
+  jobId: string;
+  boardId: string;
+  canManage: boolean;
+  isBusy: boolean;
+  onRemoveFile: (jobId: string, fileId: string, boardId: string) => Promise<void>;
+}
+
+function JobFileChip({
+  file,
+  jobId,
+  boardId,
+  canManage,
+  isBusy,
+  onRemoveFile,
+}: JobFileChipProps) {
+  const deleteFileMutation = useDeleteBoardJobFile(boardId);
+  const disabled = isBusy || deleteFileMutation.isPending;
+
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 overflow-hidden">
+      <a
+        href={file.fileUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 hover:underline">
+        <FileText className="w-3 h-3 shrink-0" />
+        <span className="max-w-[140px] truncate">{file.fileName}</span>
+      </a>
+      {canManage && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            void onRemoveFile(jobId, file.id, boardId);
+          }}
+          title="Xóa file"
+          className="pr-1.5 py-0.5 text-indigo-300/70 hover:text-rose-300 disabled:opacity-40 transition-colors">
+          <Trash2 className="w-3 h-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
 export function WorkspaceAssignedJobsModal({
   isOpen,
   onClose,
@@ -145,6 +145,7 @@ export function WorkspaceAssignedJobsModal({
   isLoading,
   canManage = true,
   onReviewJob,
+  onDeleteFile,
 }: WorkspaceAssignedJobsModalProps) {
   const shouldFetchFromApi = isOpen && Boolean(workspaceId) && !jobs;
   const { data: fetchedJobs, isLoading: isFetchingJobs } = useWorkspaceBoardJobs(
@@ -155,16 +156,18 @@ export function WorkspaceAssignedJobsModal({
   );
 
   const reviewJobMutation = useReviewBoardJob();
+  const defaultDeleteFileMutation = useDeleteBoardJobFile(workspaceId ?? "");
 
-  const [localJobs, setLocalJobs] = useState<WorkspaceAssignedJobRow[]>(
-    DEFAULT_MOCK_WORKSPACE_JOBS,
-  );
+  const [localJobs, setLocalJobs] = useState<WorkspaceAssignedJobRow[]>([]);
   const [selectedBoardId, setSelectedBoardId] = useState<string>("ALL");
   const [filterStatus, setFilterStatus] = useState<"ALL" | BoardJobStatus>("ALL");
   const [searchText, setSearchText] = useState("");
   const [feedbackMap, setFeedbackMap] = useState<Record<string, string>>({});
+  const [editingFeedbackId, setEditingFeedbackId] = useState<string | null>(null);
   const [collapsedBoards, setCollapsedBoards] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  const feedbackInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -173,27 +176,24 @@ export function WorkspaceAssignedJobsModal({
     } else if (workspaceId) {
       setLocalJobs(fetchedJobs ?? []);
     } else {
-      setLocalJobs(DEFAULT_MOCK_WORKSPACE_JOBS);
+      setLocalJobs([]);
     }
   }, [isOpen, jobs, workspaceId, fetchedJobs]);
 
   const boardList = useMemo<WorkspaceBoardOption[]>(() => {
     if (boards && boards.length > 0) return boards;
-    if (workspaceId) {
-      const uniqueBoards = new Map<string, WorkspaceBoardOption>();
-      localJobs.forEach((j) => {
-        if (!uniqueBoards.has(j.boardId)) {
-          uniqueBoards.set(j.boardId, {
-            id: j.boardId,
-            title: j.boardTitle || "Board",
-            slug: j.boardSlug,
-          });
-        }
-      });
-      return Array.from(uniqueBoards.values());
-    }
-    return DEFAULT_MOCK_BOARDS;
-  }, [boards, workspaceId, localJobs]);
+    const uniqueBoards = new Map<string, WorkspaceBoardOption>();
+    localJobs.forEach((j) => {
+      if (!uniqueBoards.has(j.boardId)) {
+        uniqueBoards.set(j.boardId, {
+          id: j.boardId,
+          title: j.boardTitle || "Board",
+          slug: j.boardSlug,
+        });
+      }
+    });
+    return Array.from(uniqueBoards.values());
+  }, [boards, localJobs]);
 
   const boardMap = useMemo<Record<string, string>>(() => {
     const map: Record<string, string> = {};
@@ -244,7 +244,8 @@ export function WorkspaceAssignedJobsModal({
   if (!isOpen) return null;
 
   const effectiveLoading = isLoading ?? (shouldFetchFromApi && isFetchingJobs);
-  const isBusy = submitting || reviewJobMutation.isPending;
+  const isBusy =
+    submitting || reviewJobMutation.isPending || defaultDeleteFileMutation.isPending;
 
   const passedCount = localJobs.filter((j) => j.status === "PASSED").length;
   const reviewRequestedCount = localJobs.filter(
@@ -257,6 +258,17 @@ export function WorkspaceAssignedJobsModal({
       ...prev,
       [boardId]: !prev[boardId],
     }));
+  };
+
+  const handleStartEditFeedback = (job: WorkspaceAssignedJobRow) => {
+    setEditingFeedbackId(job.id);
+    setFeedbackMap((prev) => ({
+      ...prev,
+      [job.id]: prev[job.id] !== undefined ? prev[job.id] : (job.feedback ?? ""),
+    }));
+    setTimeout(() => {
+      feedbackInputRefs.current[job.id]?.focus();
+    }, 0);
   };
 
   const handleReview = async (jobId: string, status: BoardJobStatus) => {
@@ -273,14 +285,86 @@ export function WorkspaceAssignedJobsModal({
           dto: { status, feedback: note || undefined },
           targetBoardId: targetJob?.boardId,
         });
+      }
+
+      setLocalJobs((prev) =>
+        prev.map((j) =>
+          j.id === jobId
+            ? {
+                ...j,
+                status,
+                feedback: note !== undefined ? note : j.feedback,
+              }
+            : j,
+        ),
+      );
+      if (editingFeedbackId === jobId) {
+        setEditingFeedbackId(null);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSendFeedback = async (job: WorkspaceAssignedJobRow) => {
+    const rawFeedback =
+      feedbackMap[job.id] !== undefined ? feedbackMap[job.id] : (job.feedback ?? "");
+    const feedbackText = rawFeedback.trim();
+    if (!feedbackText) return;
+
+    setSubmitting(true);
+    try {
+      if (onReviewJob) {
+        await onReviewJob({
+          jobId: job.id,
+          status: job.status,
+          feedback: feedbackText,
+        });
+      } else if (workspaceId) {
+        await reviewJobMutation.mutateAsync({
+          jobId: job.id,
+          dto: { status: job.status, feedback: feedbackText },
+          targetBoardId: job.boardId,
+        });
+      }
+
+      setLocalJobs((prev) =>
+        prev.map((j) => (j.id === job.id ? { ...j, feedback: feedbackText } : j)),
+      );
+      if (editingFeedbackId === job.id) {
+        setEditingFeedbackId(null);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRemoveFile = async (jobId: string, fileId: string, boardId: string) => {
+    setSubmitting(true);
+    try {
+      if (onDeleteFile) {
+        await onDeleteFile(fileId, jobId);
+      } else if (workspaceId || boardId) {
+        await defaultDeleteFileMutation.mutateAsync(fileId);
+        if (!shouldFetchFromApi) {
+          setLocalJobs((prev) =>
+            prev.map((j) =>
+              j.id === jobId
+                ? {
+                    ...j,
+                    files: (j.files || []).filter((f) => f.id !== fileId),
+                  }
+                : j,
+            ),
+          );
+        }
       } else {
         setLocalJobs((prev) =>
           prev.map((j) =>
             j.id === jobId
               ? {
                   ...j,
-                  status,
-                  feedback: note !== undefined ? note : j.feedback,
+                  files: (j.files || []).filter((f) => f.id !== fileId),
                 }
               : j,
           ),
@@ -320,7 +404,7 @@ export function WorkspaceAssignedJobsModal({
         </div>
 
         {/* Thống kê nhanh */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-5 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs shrink-0">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 px-5 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs shrink-0">
           <div className="px-3 py-1.5 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between">
             <span className="text-[11px] text-slate-400">Tổng việc</span>
             <span className="text-sm font-bold text-white">{localJobs.length}</span>
@@ -342,7 +426,7 @@ export function WorkspaceAssignedJobsModal({
         </div>
 
         {/* Thanh lọc theo Board, Trạng thái & Từ khóa */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 border-b border-slate-800/80 bg-slate-900/70 text-xs shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 py-2.5 border-b border-slate-800/80 bg-slate-900/70 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <select
               value={selectedBoardId}
@@ -391,7 +475,7 @@ export function WorkspaceAssignedJobsModal({
         </div>
 
         {/* Danh sách gom nhóm theo Board */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {effectiveLoading ? (
             <div className="py-10 text-center text-xs text-slate-400">
               Đang tải danh sách công việc toàn Workspace...
@@ -409,11 +493,11 @@ export function WorkspaceAssignedJobsModal({
                 <section
                   key={group.boardId}
                   className="rounded-xl bg-slate-800/30 border border-slate-700/70 overflow-hidden">
-                  {/* Header nhóm Board: nhận diện ngay việc nào thuộc board nào */}
+                  {/* Header nhóm Board */}
                   <button
                     type="button"
                     onClick={() => toggleBoardCollapse(group.boardId)}
-                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-800/80 hover:bg-slate-800 transition-colors text-left">
+                    className="w-full flex items-center justify-between gap-2 px-4 py-2.5 bg-slate-800/85 hover:bg-slate-800 transition-colors text-left">
                     <div className="flex items-center gap-2 min-w-0">
                       {isCollapsed ? (
                         <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -436,36 +520,54 @@ export function WorkspaceAssignedJobsModal({
                     </div>
                   </button>
 
-                  {/* Các nhiệm vụ thuộc board này */}
+                  {/* Các nhiệm vụ thuộc board này — giãn khoảng cách giữa từng item */}
                   {!isCollapsed && (
-                    <div className="divide-y divide-slate-800/90">
+                    <div className="p-3 space-y-3">
                       {group.items.map((job) => {
                         const badge = getStatusBadge(job.status);
                         const hasAnyDate = Boolean(job.startDate || job.dueDate);
+                        const isReviewRequested = job.status === "REVIEW_REQUESTED";
+                        const isEditingFeedback = editingFeedbackId === job.id;
+                        const currentFeedbackInput =
+                          feedbackMap[job.id] !== undefined
+                            ? feedbackMap[job.id]
+                            : (job.feedback ?? "");
 
                         return (
                           <div
                             key={job.id}
-                            className="p-3 space-y-2 hover:bg-slate-800/25">
-                            {/* Dòng 1: Trạng thái + Nội dung nhiệm vụ */}
-                            <div className="flex items-start justify-between gap-2.5">
+                            className="p-3.5 rounded-xl bg-slate-900/55 border border-slate-800/90 space-y-2.5 hover:border-slate-700/80 transition-colors">
+                            {/* Dòng 1: Trạng thái + Nội dung nhiệm vụ + Refresh trạng thái */}
+                            <div className="flex items-start justify-between gap-3">
                               <div className="flex items-start gap-2 min-w-0">
                                 <span
                                   className={`mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${badge.className}`}>
                                   {badge.icon}
                                   {badge.label}
                                 </span>
-                                <p className="text-xs sm:text-sm font-medium text-slate-100 leading-snug">
+                                <p className="text-xs sm:text-sm font-medium text-slate-100 leading-relaxed">
                                   {job.content}
                                 </p>
                               </div>
+
+                              {canManage && job.status !== "PENDING" && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleReview(job.id, "PENDING")}
+                                  title="Refresh về trạng thái Chờ kiểm tra"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 border border-slate-700 text-[11px] font-medium shrink-0 transition-colors">
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>Refresh</span>
+                                </button>
+                              )}
                             </div>
 
-                            {/* Dòng 2: Thời gian & File đính kèm gọn */}
+                            {/* Dòng 2: Thời gian & File đính kèm */}
                             {(hasAnyDate || (job.files && job.files.length > 0)) && (
-                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 pl-0.5">
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                                 {hasAnyDate && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900/80 border border-slate-800 text-slate-300">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/80 border border-slate-700/60 text-slate-300">
                                     <Calendar className="w-3 h-3 text-slate-500" />
                                     {formatDateShort(job.startDate)} →{" "}
                                     {formatDateShort(job.dueDate)}
@@ -473,37 +575,88 @@ export function WorkspaceAssignedJobsModal({
                                 )}
 
                                 {job.files?.map((f) => (
-                                  <a
+                                  <JobFileChip
                                     key={f.id}
-                                    href={f.fileUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 hover:underline">
-                                    <FileText className="w-3 h-3 shrink-0" />
-                                    <span className="max-w-[140px] truncate">
-                                      {f.fileName}
-                                    </span>
-                                  </a>
+                                    file={f}
+                                    jobId={job.id}
+                                    boardId={job.boardId}
+                                    canManage={canManage}
+                                    isBusy={isBusy}
+                                    onRemoveFile={handleRemoveFile}
+                                  />
                                 ))}
                               </div>
                             )}
 
-                            {/* Nhận xét hiện tại */}
+                            {/* Nhận xét hiện tại + nút sửa nhận xét */}
                             {job.feedback && (
-                              <div className="text-[11px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1">
-                                <span className="text-slate-400 font-medium">
-                                  Nhận xét:{" "}
-                                </span>
-                                {job.feedback}
+                              <div className="flex items-start justify-between gap-2 text-[11px] text-slate-300 bg-slate-800/50 border border-slate-700/50 rounded-lg px-3 py-2">
+                                <div className="min-w-0 leading-relaxed">
+                                  <span className="text-slate-400 font-medium">
+                                    Nhận xét:{" "}
+                                  </span>
+                                  <span>{job.feedback}</span>
+                                </div>
+                                {canManage && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleStartEditFeedback(job)}
+                                    title="Chỉnh sửa nhận xét"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-indigo-300 hover:bg-indigo-500/15 shrink-0 transition-colors">
+                                    <Pencil className="w-3 h-3" />
+                                    <span>Sửa</span>
+                                  </button>
+                                )}
                               </div>
                             )}
 
-                            {/* Thanh đánh giá gọn trên 1 hàng */}
-                            {canManage && (
-                              <div className="pt-1 flex flex-col sm:flex-row gap-1.5">
+                            {/* Ô chỉnh sửa nhận xét khi bấm Sửa (kể cả khi trạng thái không phải REVIEW_REQUESTED) */}
+                            {canManage && isEditingFeedback && !isReviewRequested && (
+                              <div className="pt-1 flex flex-col sm:flex-row gap-2">
                                 <input
+                                  ref={(el) => {
+                                    feedbackInputRefs.current[job.id] = el;
+                                  }}
                                   type="text"
-                                  value={feedbackMap[job.id] ?? job.feedback ?? ""}
+                                  value={currentFeedbackInput}
+                                  onChange={(e) =>
+                                    setFeedbackMap((prev) => ({
+                                      ...prev,
+                                      [job.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Chỉnh sửa nhận xét..."
+                                  className="flex-1 h-7 rounded-md bg-slate-950/70 border border-indigo-500/60 px-2.5 text-[11px] text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                                />
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || !currentFeedbackInput.trim()}
+                                    onClick={() => void handleSendFeedback(job)}
+                                    className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md bg-indigo-600/25 hover:bg-indigo-600/40 disabled:opacity-50 text-indigo-200 border border-indigo-500/40 text-[11px] font-medium transition-colors">
+                                    <Send className="w-3 h-3" />
+                                    <span>Lưu nhận xét</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingFeedbackId(null)}
+                                    className="h-7 px-2 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">
+                                    Hủy
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Chỉ hiển thị hành động đánh giá khi ở trạng thái REVIEW_REQUESTED */}
+                            {canManage && isReviewRequested && (
+                              <div className="pt-1 flex flex-col sm:flex-row gap-2">
+                                <input
+                                  ref={(el) => {
+                                    feedbackInputRefs.current[job.id] = el;
+                                  }}
+                                  type="text"
+                                  value={currentFeedbackInput}
                                   onChange={(e) =>
                                     setFeedbackMap((prev) => ({
                                       ...prev,
@@ -511,9 +664,17 @@ export function WorkspaceAssignedJobsModal({
                                     }))
                                   }
                                   placeholder="Ghi chú đánh giá nhanh..."
-                                  className="flex-1 h-7 rounded-md bg-slate-900/85 border border-slate-700/80 px-2.5 text-[11px] text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+                                  className="flex-1 h-7 rounded-md bg-slate-950/70 border border-slate-700/80 px-2.5 text-[11px] text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
                                 />
                                 <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || !currentFeedbackInput.trim()}
+                                    onClick={() => void handleSendFeedback(job)}
+                                    className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md bg-indigo-600/25 hover:bg-indigo-600/40 disabled:opacity-50 text-indigo-200 border border-indigo-500/40 text-[11px] font-medium transition-colors">
+                                    <Send className="w-3 h-3" />
+                                    <span>Gửi nhận xét</span>
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={isBusy}

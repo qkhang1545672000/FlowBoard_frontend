@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { boardService } from "@/services/board.service";
+import { boardService, BoardSubTaskEvaluationResponse } from "@/services/board.service";
 
 import { BoardDetail, CreateBoardDto, UpdateBoardDto } from "@/types/board";
 import { toast } from "sonner";
 import { useBoardStore } from "@/store/useBoardStore";
-import { Task, taskOverdue } from "@/types/column";
+import { taskOverdue } from "@/types/column";
 
 // Hook Mutation Tạo Board mới
 export const useCreateBoard = () => {
@@ -12,7 +12,7 @@ export const useCreateBoard = () => {
 
   return useMutation({
     mutationFn: (data: CreateBoardDto) => boardService.createBoard(data),
-    onSuccess: (_, variables) => {
+    onSuccess: () => {
       // Tự động refetch lại API Workspace Detail để cập nhật danh sách Board mới
       queryClient.invalidateQueries({
         queryKey: ["workspace"],
@@ -55,12 +55,29 @@ export const useBoardDetail = (board_id?: string, options?: { enabled?: boolean 
   });
 };
 
+export const useBoardSubTaskEvaluation = (
+  board_id?: string,
+  options?: { enabled?: boolean },
+) => {
+  const storeBoardId = useBoardStore((state) => state.activeBoardId) ?? "";
+  const selectBoardId = board_id || storeBoardId;
+
+  const isEnabled =
+    options?.enabled !== undefined ? options.enabled && !!selectBoardId : !!selectBoardId;
+
+  return useQuery<BoardSubTaskEvaluationResponse>({
+    queryKey: ["board", selectBoardId, "sub-tasks-evaluation"],
+    queryFn: () => boardService.getBoardSubTaskEvaluation(selectBoardId),
+    enabled: isEnabled,
+  });
+};
+
 export const useDeleteBoard = (workspaceId: string) => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (boardId: string) => boardService.deteleBoard(boardId),
-    onSuccess: (_, variables) => {
+    onSuccess: () => {
       // Tự động refetch lại API Workspace Detail để cập nhật danh sách Board mới
       queryClient.invalidateQueries({
         queryKey: ["workspace", workspaceId],
@@ -111,6 +128,7 @@ export const useUpdateBoard = (workspaceId: string, boardId?: string) => {
     },
   });
 };
+
 export const useOverdueTasks = () => {
   return useQuery<taskOverdue[]>({
     queryKey: ["board", "overdue"],

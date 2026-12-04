@@ -20,43 +20,52 @@ export const useCreateTask = (boardId: string) => {
       // Lấy snapshot dữ liệu cũ trước khi thay đổi (để phòng hờ có lỗi thì rollback lại)
       const previousBoard = queryClient.getQueryData(["board", boardId]);
 
-      // Tạm thời tự "chế" ra một task giả lập để chèn ngay vào cache của board
+      const tempTaskId = `temp-${Date.now()}`;
+
+      // Chèn task tạm thời vào cache của board (mặc định members: [] - chưa có thành viên)
       queryClient.setQueryData(["board", boardId], (old: any) => {
-        if (!old) return old;
+        if (!old || !Array.isArray(old.columns)) return old;
 
-        // Tạo một task tạm thời với ID giả (ví dụ dùng Date.now())
-        const optimisticTask: Task = {
-          id: `temp-${Date.now()}`, // Tạo ID tạm thời
-          title: newTaskData.title, // Lấy tiêu đề từ dữ liệu người dùng nhập
-          columnId: newTaskData.columnId, // ID cột chứa task
-          position: 1000, // Vị trí (có thể gán mặc định nếu thiếu)
-          priority: newTaskData.priority ?? TaskPriority.MEDIUM, // Độ ưu tiên mặc định
-          description: newTaskData?.description ?? "", // Mô tả (nếu có)
-          dueDate: newTaskData.dueDate
-            ? new Date(newTaskData.dueDate).toISOString()
-            : undefined, // Ngày hết hạn
-          startDate: new Date().toISOString(), // Ngày bắt đầu
-          isCompleted: false, // Trạng thái hoàn thành mặc định
-          labels: [], // Danh sách nhãn tạm thời
-          members: [],
-          progress: 0,
-          timeRemaining: "0",
-          createdAt: "0",
-        };
-
-        // Tìm cột tương ứng và nhét task tạm vào mảng tasks của cột đó
         return {
           ...old,
-          columns: old.columns.map((col: any) =>
-            col.id === newTaskData.columnId
-              ? { ...col, tasks: [...col.tasks, optimisticTask] }
-              : col,
-          ),
+          columns: old.columns.map((col: any) => {
+            if (col.id !== newTaskData.columnId) return col;
+
+            const existingTasks = Array.isArray(col.tasks) ? col.tasks : [];
+            const lastPosition = existingTasks.reduce((max: number, t: any) => {
+              const pos = Number(t?.position ?? 0);
+              return Number.isFinite(pos) && pos > max ? pos : max;
+            }, 0);
+
+            const optimisticTask: Task = {
+              id: tempTaskId,
+              title: newTaskData.title,
+              columnId: newTaskData.columnId,
+              position: lastPosition + 1000,
+              priority: newTaskData.priority ?? TaskPriority.MEDIUM,
+              description: newTaskData?.description ?? "",
+              dueDate: newTaskData.dueDate
+                ? new Date(newTaskData.dueDate).toISOString()
+                : undefined,
+              startDate: new Date().toISOString(),
+              isCompleted: false,
+              labels: [],
+              members: [],
+              progress: 0,
+              timeRemaining: "0",
+              createdAt: new Date().toISOString(),
+            };
+
+            return {
+              ...col,
+              tasks: [...existingTasks, optimisticTask],
+            };
+          }),
         };
       });
 
-      // Trả về context chứa dữ liệu cũ để dùng nếu có lỗi xảy ra
-      return { previousBoard };
+      // Trả về context chứa dữ liệu cũ và tempTaskId để dùng khi rollback hoặc thay thế
+      return { previousBoard, tempTaskId };
     },
 
     // ❌ BƯỚC 2: NẾU LỖI THÌ "QUAY XE" (Rollback lại dữ liệu cũ)
@@ -66,19 +75,63 @@ export const useCreateTask = (boardId: string) => {
       }
     },
 
-    // ✅ BƯỚC 3: KHI THÀNH CÔNG HOẶC THẤT BÌNH THÌ LUÔN SYNC LẠI VỚI SERVER
+    // ✅ BƯỚC 3: KHI THÀNH CÔNG HOẶC THẤT BẠI THÌ LUÔN SYNC LẠI VỚI SERVER
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["board", boardId] });
       queryClient.invalidateQueries({ queryKey: ["activity-logs", { boardId }] });
     },
 
-    onSuccess: (newTask: Task) => {
+    onSuccess: (newTask: Task, _variables, context: any) => {
+      // Thay thế task tạm bằng task thật từ server (với members: [] và ID thật)
+      queryClient.setQueryData(["board", boardId], (old: any) => {
+        if (!old || !Array.isArray(old.columns)) return old;
+
+        return {
+          ...old,
+          columns: old.columns.map((col: any) => {
+            if (col.id !== newTask.columnId) return col;
+
+            const existingTasks = Array.isArray(col.tasks) ? col.tasks : [];
+            const hasTemp = existingTasks.some((t: any) => t.id === context?.tempTaskId);
+            const hasReal = existingTasks.some((t: any) => t.id === newTask.id);
+
+            const normalizedNewTask = {
+              ...newTask,
+              members: Array.isArray(newTask.members) ? newTask.members : [],
+            };
+
+            if (hasTemp) {
+              return {
+                ...col,
+                tasks: existingTasks.map((t: any) =>
+                  t.id === context?.tempTaskId ? normalizedNewTask : t,
+                ),
+              };
+            }
+
+            if (hasReal) {
+              return {
+                ...col,
+                tasks: existingTasks.map((t: any) =>
+                  t.id === newTask.id ? normalizedNewTask : t,
+                ),
+              };
+            }
+
+            return {
+              ...col,
+              tasks: [...existingTasks, normalizedNewTask],
+            };
+          }),
+        };
+      });
+
       // Phát socket realtime như bình thường
       if (socket && boardId) {
         socket.emit("create-task", {
           boardId,
           columnId: newTask.columnId,
-          newTask: newTask,
+          newTask,
         });
       }
     },
