@@ -92,7 +92,7 @@ export const useNotifications = () => {
     if (notifications.length === 0) return;
 
     const unreadList = notifications.filter((n) => n.unread);
-    console.log("sdfsdfunRead", unreadList);
+   
     if (isInitialMount.current) {
       unreadList.slice(0, 3).forEach((n, index) => {
         setTimeout(() => {

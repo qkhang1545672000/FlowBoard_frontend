@@ -43,7 +43,7 @@ export const workSpaceService = {
           params: { page, limit, type },
         },
       );
-      console.log("kkkkkkkkkkkkkkk", response.data);
+    
       return response.data;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {

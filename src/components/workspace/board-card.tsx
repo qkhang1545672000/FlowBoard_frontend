@@ -86,7 +86,9 @@ function useBoardRealtimeProgress(
     if (now <= start) {
       const diffToStart = start - now;
       const days = Math.floor(diffToStart / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diffToStart % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const hours = Math.floor(
+        (diffToStart % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60),
+      );
       const mins = Math.floor((diffToStart % (1000 * 60 * 60)) / (1000 * 60));
       const secs = Math.floor((diffToStart % (1000 * 60)) / 1000);
 
@@ -177,10 +179,17 @@ function getBoardProgressStyle(
   };
 }
 
-export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCardProps) {
+export function BoardCard({
+  board,
+  workspaceMembers = [],
+  workspace,
+}: BoardCardProps) {
   const setActiveBoard = useBoardStore((state) => state.setActiveBoard);
-  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
-  const storeWorkspace = useWorkspaceStore((state: any) => state.activeWorkspace ?? null);
+  const activeWorkspaceId =
+    useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
+  const storeWorkspace = useWorkspaceStore(
+    (state: any) => state.activeWorkspace ?? null,
+  );
 
   const { mutate: deleteBoard } = useDeleteBoard(activeWorkspaceId);
   const { mutate: updateBoardMutation } = useUpdateBoard(activeWorkspaceId);
@@ -254,7 +263,11 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
     board.timeRemaining || "",
   );
 
-  const progressStyle = getBoardProgressStyle(progressValue, hasSchedule, isOverdue);
+  const progressStyle = getBoardProgressStyle(
+    progressValue,
+    hasSchedule,
+    isOverdue,
+  );
 
   return (
     <>
@@ -263,7 +276,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
         <Link
           href={`/b/${board.slug}`}
           onClick={() => setActiveBoard({ id: board.id, slug: board.slug })}
-          className="flex-1 flex flex-col justify-between cursor-pointer">
+          className="flex-1 flex flex-col justify-between cursor-pointer"
+        >
           {/* Header: Title */}
           <div>
             <div className="flex justify-between items-start mb-2 pr-14">
@@ -281,7 +295,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
             <div className="mt-2.5 space-y-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span
-                  className={`flex items-center gap-1 truncate ${progressStyle.text}`}>
+                  className={`flex items-center gap-1 truncate ${progressStyle.text}`}
+                >
                   <Clock className="w-3 h-3 shrink-0" />
                   {timeRemaining}
                 </span>
@@ -354,7 +369,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                 e.stopPropagation();
                 setIsMenuOpen((prev) => !prev);
               }}
-              className="text-slate-400 hover:text-slate-200 p-1 rounded-lg hover:bg-slate-700/50 transition-colors">
+              className="text-slate-400 hover:text-slate-200 p-1 rounded-lg hover:bg-slate-700/50 transition-colors"
+            >
               <MoreHorizontal className="w-4 h-4" />
             </button>
 
@@ -364,7 +380,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                 <button
                   type="button"
                   onClick={handleOpenAssignedJobs}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left">
+                  className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left"
+                >
                   <ClipboardCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>Công việc giao</span>
                 </button>
@@ -373,7 +390,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                   <button
                     type="button"
                     onClick={handleEditBoard}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left">
+                    className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left"
+                  >
                     <Edit3 className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                     Chỉnh sửa
                   </button>
@@ -382,7 +400,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                 <button
                   type="button"
                   onClick={handleOpenHistory}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left">
+                  className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-700/60 hover:text-white transition-colors text-left"
+                >
                   <History className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   Lịch sử
                 </button>
@@ -391,7 +410,8 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                   <button
                     type="button"
                     onClick={handleDeleteClick}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors text-left rounded-md">
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors text-left rounded-md"
+                  >
                     <Trash2 className="w-3.5 h-3.5 text-red-400 shrink-0" />
                     Xóa
                   </button>

@@ -37,7 +37,7 @@ export const useCreateBoard = () => {
 
 export const useBoardDetail = (board_id?: string, options?: { enabled?: boolean }) => {
   const boardId = useBoardStore((state) => state.activeBoardId) ?? "";
-  console.log("board", boardId);
+  
   let select_boardId = boardId;
   if (board_id) {
     select_boardId = board_id;
@@ -48,7 +48,7 @@ export const useBoardDetail = (board_id?: string, options?: { enabled?: boolean 
     options?.enabled !== undefined
       ? options.enabled && !!select_boardId
       : !!select_boardId;
-  console.log("hêllllllllllllllllll");
+  
   return useQuery<BoardDetail>({
     queryKey: ["board", select_boardId],
     queryFn: () => boardService.getBoardDetailByBoardId(select_boardId),
