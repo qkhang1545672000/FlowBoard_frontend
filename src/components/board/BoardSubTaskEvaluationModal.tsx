@@ -141,6 +141,7 @@ export function BoardSubTaskEvaluationModal({
   // Đồng bộ sẵn lời nhận xét hiện có vào state nhập liệu khi dữ liệu tải về
   useEffect(() => {
     if (!data?.buckets.all) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFeedbackDrafts((prev) => {
       const next = { ...prev };
       for (const item of data.buckets.all) {
@@ -455,7 +456,6 @@ export function BoardSubTaskEvaluationModal({
             {isItemLoading && <Loader2 className="w-3 h-3 animate-spin" />}
             <span>Gửi nhận xét</span>
           </button>
-
           {status === SubTaskStatus.REVIEW_REQUESTED ||
           status === SubTaskStatus.PENDING ? (
             <>

@@ -41,7 +41,7 @@ export const WorkspaceHeader = ({
 
       {activeMainTab === "boards" && (
         <div className="flex flex-wrap items-center gap-2.5">
-          {onOpenAssignedJobsSummaryClick && (
+          {onOpenAssignedJobsSummaryClick && isOwn && (
             <button
               type="button"
               onClick={onOpenAssignedJobsSummaryClick}

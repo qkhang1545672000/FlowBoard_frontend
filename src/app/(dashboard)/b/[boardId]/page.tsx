@@ -48,6 +48,7 @@ import { BoardVisibility } from "@/types";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
+
 function rollbackTaskToSource(
   prevCols: Column[],
   targetColId: string,
@@ -73,12 +74,13 @@ function rollbackTaskToSource(
 
   return updatedCols;
 }
+
 export default function BoardDetailPage() {
   const router = useRouter();
   const activeBoardId = useBoardStore((state) => state.activeBoardId) ?? "";
   const setBoard = useBoardStore((state) => state.setActiveBoard) ?? "";
   const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
-
+  const clearBoardId = useBoardStore((state) => state.clearActiveBoard);
   const user = useAuthStore((state) => state.user);
   const socket = useSocket();
 
@@ -88,6 +90,18 @@ export default function BoardDetailPage() {
   const { mutate: moveTask } = useMoveTask(activeBoardId || "");
   const { mutate: moveColumn } = useMoveColumn(activeBoardId || "");
   const { data: boardDetail, isLoading, error, isError } = useBoardDetail();
+
+  // Xóa activeBoard khi rời khỏi trang BoardDetailPage
+  useEffect(() => {
+    return () => {
+      if (typeof clearBoardId === "function") {
+        clearBoardId();
+      }
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("active-board-storage");
+      }
+    };
+  }, [clearBoardId]);
 
   useEffect(() => {
     if (isError && isAxiosError(error)) {
@@ -466,7 +480,7 @@ export default function BoardDetailPage() {
       socket,
       activeBoardId,
       sourceColumnId,
-      isOwn, // Nhớ thêm isOwn vào dependency array
+      isOwn,
     ],
   );
 

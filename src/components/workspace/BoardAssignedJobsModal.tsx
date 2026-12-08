@@ -689,16 +689,20 @@ export function BoardAssignedJobsModal({
                       {/* Hàng 1: Nội dung + Badge trạng thái + Actions gọn */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-xs font-medium text-slate-100 leading-snug">
-                            {job.content}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                          <div className="flex flex-row items-center justify-between">
+                            <div className="flex flex-row  items-center">
+                              <p className="text-xs font-medium text-slate-100 leading-snug">
+                                {job.content}
+                              </p>
+                            </div>
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${badge.className}`}>
+                              className={`inline-flex items-center gap-1 px-2 ml-4 py-0.5 rounded-full text-[10px] font-medium border ${badge.className}`}>
                               {badge.icon}
                               {badge.label}
                             </span>
+                          </div>
 
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                             {hasAnyDate && (
                               <span className="inline-flex items-center gap-1 text-slate-400">
                                 <Calendar className="w-3 h-3 text-slate-500" />
@@ -773,7 +777,6 @@ export function BoardAssignedJobsModal({
                       )}
                     </>
                   )}
-
                   {/* File đính kèm dạng chip mảnh */}
                   {fileCount > 0 && (
                     <div className="flex flex-wrap gap-1.5">
@@ -805,27 +808,32 @@ export function BoardAssignedJobsModal({
                   )}
 
                   {/* Nhận xét đã lưu */}
-                  {job.feedback && (
-                    <div className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-900/75 border border-slate-800 rounded-lg px-2.5 py-1.5">
-                      <MessageSquareQuote className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
-                      <span className="leading-snug">{job.feedback}</span>
-                    </div>
-                  )}
 
                   {/* Board Leader: chỉ thấy nút Yêu cầu đánh giá, sau khi bấm đổi thành Đã yêu cầu đánh giá */}
-                  {isBoardLeader && !isOwnWorspace && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        disabled={isBusy || isReviewRequested}
-                        onClick={() => handleReview(job.id, "REVIEW_REQUESTED")}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-60 text-amber-300 border border-amber-500/35 text-[11px] font-medium transition-colors">
-                        <Send className="w-3 h-3" />
-                        {isReviewRequested ? "Đã yêu cầu đánh giá" : "Yêu cầu đánh giá"}
-                      </button>
-                    </div>
-                  )}
-
+                  <div>
+                    {isBoardLeader &&
+                      !isOwnWorspace &&
+                      (job.status == "PENDING" || job.status == "FAILED") && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            disabled={isBusy || isReviewRequested}
+                            onClick={() => handleReview(job.id, "REVIEW_REQUESTED")}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-60 text-amber-300 border border-amber-500/35 text-[11px] font-medium transition-colors">
+                            <Send className="w-3 h-3" />
+                            {isReviewRequested
+                              ? "Đã yêu cầu đánh giá"
+                              : "Yêu cầu đánh giá"}
+                          </button>
+                        </div>
+                      )}
+                    {job.feedback && (
+                      <div className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-900/75 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                        <MessageSquareQuote className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
+                        <span className="leading-snug">{job.feedback}</span>
+                      </div>
+                    )}
+                  </div>
                   {/* Workspace Owner: nhận xét + gửi; Đạt / Chưa đạt chỉ hiện khi trạng thái là REVIEW_REQUESTED */}
                   {isOwnWorspace && (
                     <div className="pt-1.5 border-t border-slate-800/80 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
@@ -850,7 +858,6 @@ export function BoardAssignedJobsModal({
                         <Send className="w-3 h-3" />
                         <span>Gửi</span>
                       </button>
-
                       {isReviewRequested && (
                         <>
                           <button
@@ -869,7 +876,6 @@ export function BoardAssignedJobsModal({
                           </button>
                         </>
                       )}
-
                       {job.status !== "PENDING" && (
                         <button
                           type="button"

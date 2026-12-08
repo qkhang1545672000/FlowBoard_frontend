@@ -15,6 +15,7 @@ import { BoardsView } from "./BoardsView";
 import { MemberSidebar } from "./MemberSidebar";
 import { LoadingModal } from "../ui/loading-modal";
 import { WorkspaceAssignedJobsModal } from "./WorkspaceAssignedJobsModal";
+import { useWorkspacePermission } from "./useWorkspacePermission";
 
 interface ContentMainProps {
   activeMainTab: "boards" | "chat";
@@ -34,15 +35,7 @@ const ContentMain = ({
   const { data: workspaceDetail, isLoading } = useWorkspaceDetail(activeWorkspaceId);
 
   const members = workspaceDetail?.members;
-  const isOwn = Boolean(
-    members &&
-    userId &&
-    members.some(
-      (m) =>
-        (m.user?.id === userId && m.role === "OWNER") ||
-        m.role === WorkspaceRole.LEADER_WORKSPACE,
-    ),
-  );
+  const { isOwn } = useWorkspacePermission(activeWorkspaceId);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");

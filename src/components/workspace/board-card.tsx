@@ -46,14 +46,114 @@ function toIsoOrNull(value?: string | Date | null): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function getBoardProgressStyle(progress: number, hasDueDate: boolean) {
+function useBoardRealtimeProgress(
+  startDate?: string | Date | null,
+  dueDate?: string | Date | null,
+  fallbackProgress = 0,
+  fallbackTimeRemaining = "",
+) {
+  const hasSchedule = Boolean(startDate && dueDate);
+
+  const computeSnapshot = () => {
+    if (!startDate || !dueDate) {
+      return {
+        progress: Math.min(Math.max(Math.round(fallbackProgress), 0), 100),
+        timeRemaining: fallbackTimeRemaining || "Chưa đặt lịch",
+        isOverdue: false,
+      };
+    }
+
+    const start = new Date(startDate).getTime();
+    const end = new Date(dueDate).getTime();
+    const now = Date.now();
+
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      return {
+        progress: Math.min(Math.max(Math.round(fallbackProgress), 0), 100),
+        timeRemaining: fallbackTimeRemaining || "Chưa đặt lịch",
+        isOverdue: false,
+      };
+    }
+
+    if (start >= end || now >= end) {
+      return {
+        progress: 100,
+        timeRemaining: "Đã quá hạn",
+        isOverdue: true,
+      };
+    }
+
+    if (now <= start) {
+      const diffToStart = start - now;
+      const days = Math.floor(diffToStart / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diffToStart % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const mins = Math.floor((diffToStart % (1000 * 60 * 60)) / (1000 * 60));
+      const secs = Math.floor((diffToStart % (1000 * 60)) / 1000);
+
+      let label = `Bắt đầu sau ${mins}p ${secs}s`;
+      if (days > 0) label = `Bắt đầu sau ${days} ngày`;
+      else if (hours > 0) label = `Bắt đầu sau ${hours}h ${mins}p`;
+
+      return {
+        progress: 0,
+        timeRemaining: label,
+        isOverdue: false,
+      };
+    }
+
+    const rawPct = ((now - start) / (end - start)) * 100;
+    const clampedPct = Math.min(Math.max(rawPct, 0), 100);
+    const diff = end - now;
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    const secs = Math.floor((diff % (1000 * 60)) / 1000);
+
+    let label = `Còn ${mins}p ${secs}s`;
+    if (days > 0) label = `Còn ${days} ngày`;
+    else if (hours > 0) label = `Còn ${hours}h ${mins}p`;
+
+    return {
+      progress: Math.round(clampedPct),
+      timeRemaining: label,
+      isOverdue: false,
+    };
+  };
+
+  const [snapshot, setSnapshot] = useState(computeSnapshot);
+
+  useEffect(() => {
+    setSnapshot(computeSnapshot());
+    if (!startDate || !dueDate) return;
+
+    const interval = setInterval(() => {
+      setSnapshot(computeSnapshot());
+    }, 1000);
+
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, dueDate, fallbackProgress, fallbackTimeRemaining]);
+
+  return {
+    hasSchedule,
+    progress: snapshot.progress,
+    timeRemaining: snapshot.timeRemaining,
+    isOverdue: snapshot.isOverdue,
+  };
+}
+
+function getBoardProgressStyle(
+  progress: number,
+  hasDueDate: boolean,
+  isOverdue: boolean,
+) {
   if (!hasDueDate) {
     return {
       bar: "bg-slate-500",
       text: "text-slate-400",
     };
   }
-  if (progress >= 100) {
+  if (isOverdue || progress >= 100) {
     return {
       bar: "bg-red-500",
       text: "text-red-400",
@@ -142,9 +242,19 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
     workspace?.dueDate ?? storeWorkspace?.dueDate ?? null,
   );
 
-  const hasSchedule = Boolean(board.startDate && board.dueDate);
-  const progressValue = Math.min(Math.max(Math.round(board.progress ?? 0), 0), 100);
-  const progressStyle = getBoardProgressStyle(progressValue, hasSchedule);
+  const {
+    hasSchedule,
+    progress: progressValue,
+    timeRemaining,
+    isOverdue,
+  } = useBoardRealtimeProgress(
+    board.startDate,
+    board.dueDate,
+    board.progress ?? 0,
+    board.timeRemaining || "",
+  );
+
+  const progressStyle = getBoardProgressStyle(progressValue, hasSchedule, isOverdue);
 
   return (
     <>
@@ -173,8 +283,7 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
                 <span
                   className={`flex items-center gap-1 truncate ${progressStyle.text}`}>
                   <Clock className="w-3 h-3 shrink-0" />
-                  {board.timeRemaining ||
-                    (hasSchedule ? "Đang diễn ra" : "Chưa đặt lịch")}
+                  {timeRemaining}
                 </span>
                 <span className="text-slate-400 font-medium shrink-0 ml-2">
                   {hasSchedule ? `${progressValue}%` : "--"}
