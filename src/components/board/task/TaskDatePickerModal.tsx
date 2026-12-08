@@ -43,7 +43,7 @@ export function TaskDatePickerModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[19999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
       onClick={onClose}>
       <div
         className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden flex flex-col text-slate-200 p-5 space-y-4"

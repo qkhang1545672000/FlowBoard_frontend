@@ -323,7 +323,7 @@ export function BoardCard({ board, workspaceMembers = [], workspace }: BoardCard
         </Link>
 
         {/* Cụm nút hành động ở góc trên bên phải (ngoài <Link> để tránh xung đột click) */}
-        <div className="absolute top-4 right-4 flex items-center gap-1 z-20">
+        <div className="absolute top-4 right-4 flex items-center gap-1 z-30">
           {isPermissionW && (
             <TaskDateRangePopover
               startDate={toIsoOrNull(board.startDate)}

@@ -14,14 +14,29 @@ export const useWorkspacePermission = (workspaceId: string) => {
 
   const user = useAuthStore((state) => state.user);
 
-  const isOwn = useMemo(() => {
-    if (!workspaceDetail?.members || !user?.id) return false;
-    return workspaceDetail.members.some(
-      (m) =>
-        m.user?.id === user.id &&
-        (m.role === WorkspaceRole.OWNER || m.role === WorkspaceRole.LEADER_WORKSPACE),
-    );
+  // Tìm member hiện tại trong danh sách thành viên của workspace
+  const currentMember = useMemo(() => {
+    if (!workspaceDetail?.members || !user?.id) return undefined;
+    return workspaceDetail.members.find((m) => m.user?.id === user.id);
   }, [workspaceDetail, user]);
 
-  return { isOwn, workspaceDetail };
+  // Role hiện tại của user trong workspace (có thể là undefined nếu chưa có/chưa tải xong)
+  const currentRole = currentMember?.role;
+
+  const isOwner = currentRole === WorkspaceRole.OWNER;
+  const isLeader = currentRole === WorkspaceRole.LEADER_WORKSPACE;
+
+  // Giữ nguyên logic cũ để không ảnh hưởng chỗ khác đang dùng isOwn
+  const isOwn = useMemo(() => {
+    return isOwner || isLeader;
+  }, [isOwner, isLeader]);
+
+  return {
+    isOwn, // Giữ nguyên cho các component cũ
+    isOwner, // Mới: true nếu là OWNER
+    isLeader, // Mới: true nếu là LEADER_WORKSPACE
+    role: currentRole, // Mới: trả về giá trị WorkspaceRole | undefined
+    workspaceDetail,
+    isLoading,
+  };
 };

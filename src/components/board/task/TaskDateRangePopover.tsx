@@ -494,7 +494,7 @@ export function TaskDateRangePopover({
       </PopoverTrigger>
 
       <PopoverContent
-        className={`p-3 bg-slate-900 border border-slate-700 text-slate-100 shadow-xl rounded-xl z-[99999] transition-all duration-200 ${
+        className={`p-3 bg-slate-900 border border-slate-700 text-slate-100 shadow-xl rounded-xl z-[199999] transition-all duration-200 ${
           showAdvancedTime ? "w-[430px]" : "w-[300px]"
         }`}
         align="start"

@@ -541,7 +541,7 @@ export function BoardAssignedJobsModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3"
+      className="fixed inset-0 z-[45] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3"
       onClick={onClose}>
       <div
         className="relative w-full max-w-xl max-h-[85vh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden text-slate-200"

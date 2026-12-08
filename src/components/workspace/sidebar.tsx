@@ -10,6 +10,9 @@ import {
   ChevronRight,
   ChevronDown, // Icon mũi tên chỉ xuống
   ArrowLeft,
+  ShieldCheck,
+  Crown,
+  User,
 } from "lucide-react";
 import { WorkspaceResponse } from "@/types/workSpace";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
@@ -21,6 +24,8 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useChatSocketStore } from "@/store/useChatSocketStore";
 import { TaskTooltipTitle } from "../ui/TaskTooltipTitle";
 import UserAvatar from "../ui/UserAvatar";
+import { useWorkspacePermission } from "./useWorkspacePermission";
+import { useBoardPermission } from "../board/useBoardPermission";
 
 interface SidebarProps {
   workspaces: WorkspaceResponse[];
@@ -36,8 +41,10 @@ export function Sidebar({
   setIsCollapsed,
 }: SidebarProps) {
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
+
   const currentUserId = useAuthStore((state) => state.user);
   const currentBoardSlug = useBoardStore((state) => state.activeBoardSlug);
+  const storeBoardId = useBoardStore((state) => state.activeBoardId);
   const { data: dataUnreadWorkspace } = useUnreadWorkspaces();
   const setBoardId = useBoardStore((state) => state.setActiveBoard);
 
@@ -51,7 +58,9 @@ export function Sidebar({
   // 🟢 TỰ ĐỘNG SUY DIỄN ID DỰA TRÊN URL (Chống lưu vết ID cũ gây lỗi 404)
   const parts = pathname ? pathname.split("/") : [];
   const wIndex = parts.indexOf("w");
+  const bIndex = parts.indexOf("b");
   const workspaceSlugFromUrl = wIndex !== -1 ? parts[wIndex + 1] : null;
+  const boardSlugFromUrl = bIndex !== -1 ? parts[bIndex + 1] : null;
 
   // 🛡️ AN TOÀN TRÊN PRODUCTION: Chỉ lọc khi currentUserId đã load xong
   const userId = currentUserId?.id;
@@ -80,7 +89,18 @@ export function Sidebar({
   );
   const activeWorkspaceId = activeWorkspace ? activeWorkspace.id : "";
 
+  const { isOwner: isWsOwner, isLeader: isWsLeader } =
+    useWorkspacePermission(activeWorkspaceId);
   const { data: workSpaceDetail } = useWorkspaceDetail(activeWorkspaceId);
+
+  // Tìm board hiện tại để lấy boardId cho useBoardPermission
+  const targetBoardSlug = boardSlugFromUrl || currentBoardSlug;
+  const matchedBoard = workSpaceDetail?.boards?.find((b) => b.slug === targetBoardSlug);
+  const activeBoardId = matchedBoard?.id ?? storeBoardId ?? "";
+
+  const { isOwner: isBoardOwner, isLeader: isBoardLeader } =
+    useBoardPermission(activeBoardId);
+
   const router = useRouter();
 
   // 🎯 State quản lý đóng/mở cho nhóm "Workspaces" và "Workspaces join"
@@ -90,7 +110,8 @@ export function Sidebar({
   // Xử lý nút quay lại thông minh
   const handleBackAction = () => {
     if (isInBoard) {
-      router.push(`/w/${currentWorkspaceSlug}`);
+      const targetWsSlug = currentWorkspaceSlug || activeWorkspace?.slug;
+      router.push(targetWsSlug ? `/w/${targetWsSlug}` : "/");
     } else {
       router.push("/");
     }
@@ -138,7 +159,65 @@ export function Sidebar({
               <span className="font-semibold text-slate-200 truncate">
                 {currentUserId?.name}
               </span>
-              <span className="text-slate-400">Logged in</span>
+              <div className="flex items-center gap-1.5 text-xs flex-wrap">
+                {isInBoard ? (
+                  isBoardOwner && isBoardLeader ? (
+                    <>
+                      <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
+                        <Crown className="w-3.5 h-3.5" />
+                        Board owner
+                      </span>
+                      <span className="text-slate-600">•</span>
+                      <span className="inline-flex items-center gap-1 text-indigo-400 font-medium">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        Board leader
+                      </span>
+                    </>
+                  ) : isBoardOwner ? (
+                    <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
+                      <Crown className="w-3.5 h-3.5" />
+                      Board owner
+                    </span>
+                  ) : isBoardLeader ? (
+                    <span className="inline-flex items-center gap-1 text-indigo-400 font-medium">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Board leader
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-slate-400">
+                      <User className="w-3.5 h-3.5" />
+                      Member board
+                    </span>
+                  )
+                ) : isWsOwner && isWsLeader ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
+                      <Crown className="w-3.5 h-3.5" />
+                      Workspace own
+                    </span>
+                    <span className="text-slate-600">•</span>
+                    <span className="inline-flex items-center gap-1 text-indigo-400 font-medium">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Workspace leader
+                    </span>
+                  </>
+                ) : isWsOwner ? (
+                  <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
+                    <Crown className="w-3.5 h-3.5" />
+                    Workspace own
+                  </span>
+                ) : isWsLeader ? (
+                  <span className="inline-flex items-center gap-1 text-indigo-400 font-medium">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Workspace leader
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-slate-400">
+                    <User className="w-3.5 h-3.5" />
+                    Member workspace
+                  </span>
+                )}
+              </div>
             </div>
           )}
         </div>
