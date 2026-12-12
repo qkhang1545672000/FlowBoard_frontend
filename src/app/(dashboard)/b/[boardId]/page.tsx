@@ -1,12 +1,6 @@
 "use client";
 
-import React, {
-  useState,
-  useMemo,
-  useEffect,
-  useCallback,
-  useRef,
-} from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -70,14 +64,9 @@ function rollbackTaskToSource(
   const sourceColIndex = updatedCols.findIndex((c) => c.id === sourceColId);
 
   if (targetColIndex !== -1 && sourceColIndex !== -1) {
-    const taskIndex = updatedCols[targetColIndex].tasks.findIndex(
-      (t) => t.id === taskId,
-    );
+    const taskIndex = updatedCols[targetColIndex].tasks.findIndex((t) => t.id === taskId);
     if (taskIndex !== -1) {
-      const [movedTask] = updatedCols[targetColIndex].tasks.splice(
-        taskIndex,
-        1,
-      );
+      const [movedTask] = updatedCols[targetColIndex].tasks.splice(taskIndex, 1);
       movedTask.columnId = sourceColId;
       updatedCols[sourceColIndex].tasks.push(movedTask);
     }
@@ -90,8 +79,7 @@ export default function BoardDetailPage() {
   const router = useRouter();
   const activeBoardId = useBoardStore((state) => state.activeBoardId) ?? "";
   const setBoard = useBoardStore((state) => state.setActiveBoard) ?? "";
-  const workspaceId =
-    useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
+  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
   const clearBoardId = useBoardStore((state) => state.clearActiveBoard);
   const user = useAuthStore((state) => state.user);
   const socket = useSocket();
@@ -121,11 +109,16 @@ export default function BoardDetailPage() {
       const serverMessage = error.response?.data?.message;
 
       if (status === 403) {
-        toast.error(
-          serverMessage || "Bạn không có quyền truy cập vào board này!",
-        );
+        toast.error(serverMessage || "Bạn không có quyền truy cập vào board này!");
         setBoard({ id: "", slug: "" });
         router.back();
+      }
+      if (status === 404) {
+        toast.error(serverMessage || "board không còn tồn tại");
+
+        localStorage.removeItem("active-board-storage");
+        setBoard({ id: "", slug: "" });
+        router.push("/");
       }
     }
   }, [isError, error, router, setBoard]);
@@ -181,9 +174,7 @@ export default function BoardDetailPage() {
         const isLeaderTask = task.members.some(
           (t) => t.role == "TASK_LEADER" && t.user.id == user?.id,
         );
-        const sourceColumn = columns.find((c) =>
-          c.tasks?.some((t) => t.id === task.id),
-        );
+        const sourceColumn = columns.find((c) => c.tasks?.some((t) => t.id === task.id));
 
         if (sourceColumn) {
           const isSourceLocked =
@@ -258,9 +249,7 @@ export default function BoardDetailPage() {
         let overColIndex = -1;
 
         if (isOverTask) {
-          overColIndex = prevCols.findIndex((c) =>
-            c.tasks?.some((t) => t.id === overId),
-          );
+          overColIndex = prevCols.findIndex((c) => c.tasks?.some((t) => t.id === overId));
         } else if (isOverColumn) {
           overColIndex = prevCols.findIndex((c) => c.id === overId);
         }
@@ -285,10 +274,7 @@ export default function BoardDetailPage() {
 
         if (activeColIndex !== overColIndex) {
           const targetColumn = prevCols[overColIndex];
-          if (
-            targetColumn.lock_type === ColumnLockType.FULLY_LOCKED &&
-            !isOwn
-          ) {
+          if (targetColumn.lock_type === ColumnLockType.FULLY_LOCKED && !isOwn) {
             return prevCols;
           }
 
@@ -338,9 +324,7 @@ export default function BoardDetailPage() {
       const isActiveColumn = active.data.current?.type === "COLUMN";
 
       if (isActiveTask && currentTask) {
-        const targetColumn = columns.find((c) =>
-          c.tasks?.some((t) => t.id === activeId),
-        );
+        const targetColumn = columns.find((c) => c.tasks?.some((t) => t.id === activeId));
         if (!targetColumn) {
           setSourceColumnId(null);
           return;
@@ -358,17 +342,10 @@ export default function BoardDetailPage() {
             sourceColObj?.lock_type === ColumnLockType.ONE_WAY_LOCKED;
 
           if (isSourceLocked) {
-            toast.error(
-              "Cột này đã bị khóa. Bạn không thể di chuyển thẻ ra ngoài!",
-            );
+            toast.error("Cột này đã bị khóa. Bạn không thể di chuyển thẻ ra ngoài!");
             // Trả thẻ về cột nguồn
             setColumns((prevCols) =>
-              rollbackTaskToSource(
-                prevCols,
-                targetColumn.id,
-                sourceColumnId,
-                activeId,
-              ),
+              rollbackTaskToSource(prevCols, targetColumn.id, sourceColumnId, activeId),
             );
             setSourceColumnId(null);
             return;
@@ -378,16 +355,9 @@ export default function BoardDetailPage() {
 
           // Cột khóa hoàn toàn -> Chặn vào
           if (targetColumn.lock_type === ColumnLockType.FULLY_LOCKED) {
-            toast.error(
-              "Cột này đã bị khóa hoàn toàn. Bạn không thể chuyển thẻ vào!",
-            );
+            toast.error("Cột này đã bị khóa hoàn toàn. Bạn không thể chuyển thẻ vào!");
             setColumns((prevCols) =>
-              rollbackTaskToSource(
-                prevCols,
-                targetColumn.id,
-                sourceColumnId,
-                activeId,
-              ),
+              rollbackTaskToSource(prevCols, targetColumn.id, sourceColumnId, activeId),
             );
             setSourceColumnId(null);
             return;
@@ -404,12 +374,7 @@ export default function BoardDetailPage() {
             // NẾU BẤM CANCEL (NO) -> Tráo thẻ ngược về cột nguồn ban đầu
             if (!confirmMove) {
               setColumns((prevCols) =>
-                rollbackTaskToSource(
-                  prevCols,
-                  targetColumn.id,
-                  sourceColumnId,
-                  activeId,
-                ),
+                rollbackTaskToSource(prevCols, targetColumn.id, sourceColumnId, activeId),
               );
               setSourceColumnId(null);
               return;
@@ -430,8 +395,7 @@ export default function BoardDetailPage() {
           } else if (newIndex === 0) {
             newPosition = destinationTasks[0].position / 2;
           } else if (newIndex >= destinationTasks.length) {
-            newPosition =
-              destinationTasks[destinationTasks.length - 1].position + 100.0;
+            newPosition = destinationTasks[destinationTasks.length - 1].position + 100.0;
           } else {
             const prevPos = destinationTasks[newIndex - 1].position;
             const nextPos = destinationTasks[newIndex].position;
@@ -487,8 +451,7 @@ export default function BoardDetailPage() {
           } else if (overColIndex === 0) {
             newPosition = destinationCols[0].position / 2;
           } else if (overColIndex >= destinationCols.length) {
-            newPosition =
-              destinationCols[destinationCols.length - 1].position + 100.0;
+            newPosition = destinationCols[destinationCols.length - 1].position + 100.0;
           } else {
             const prevPos = destinationCols[overColIndex - 1].position;
             const nextPos = destinationCols[overColIndex].position;
@@ -583,13 +546,9 @@ export default function BoardDetailPage() {
         collisionDetection={customCollisionDetection}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
-        onDragEnd={onDragEnd}
-      >
+        onDragEnd={onDragEnd}>
         <div className="flex-1 flex gap-4 p-6 overflow-x-auto items-start h-[calc(100vh-80px)]">
-          <SortableContext
-            items={columnsId}
-            strategy={horizontalListSortingStrategy}
-          >
+          <SortableContext items={columnsId} strategy={horizontalListSortingStrategy}>
             {columns.length === 0 && <EmptyColumnComponent />}
             {columns.map((column) => (
               <ColumnComponent key={column.id} column={column} />
@@ -604,11 +563,8 @@ export default function BoardDetailPage() {
                 sideEffects: defaultDropAnimationSideEffects({
                   styles: { active: { opacity: "0.5" } },
                 }),
-              }}
-            >
-              {activeColumn && (
-                <ColumnComponent column={activeColumn} isOverlay />
-              )}
+              }}>
+              {activeColumn && <ColumnComponent column={activeColumn} isOverlay />}
               {activeTask && <TaskCard task={activeTask} isOverlay />}
             </DragOverlay>,
             document.body,

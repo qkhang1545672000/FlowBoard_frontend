@@ -123,7 +123,7 @@ export const boardService = {
   getBoardDetailByBoardId: async (boardId: string): Promise<BoardDetail> => {
     try {
       const response = await axiosInstance.get<BoardDetail>(`/api/v1/boards/${boardId}`);
-     
+
       return response.data;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
@@ -180,6 +180,7 @@ export const boardService = {
       const response = await axiosInstance.get<BoardSubTaskEvaluationResponse>(
         `/api/v1/boards/${boardId}/sub-tasks/evaluation`,
       );
+      console.log("kiemr tra trong service", response.data);
       return response.data;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {

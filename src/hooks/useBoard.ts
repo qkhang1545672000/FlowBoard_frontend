@@ -37,7 +37,7 @@ export const useCreateBoard = () => {
 
 export const useBoardDetail = (board_id?: string, options?: { enabled?: boolean }) => {
   const boardId = useBoardStore((state) => state.activeBoardId) ?? "";
-  
+
   let select_boardId = boardId;
   if (board_id) {
     select_boardId = board_id;
@@ -48,7 +48,7 @@ export const useBoardDetail = (board_id?: string, options?: { enabled?: boolean 
     options?.enabled !== undefined
       ? options.enabled && !!select_boardId
       : !!select_boardId;
-  
+
   return useQuery<BoardDetail>({
     queryKey: ["board", select_boardId],
     queryFn: () => boardService.getBoardDetailByBoardId(select_boardId),
@@ -75,6 +75,7 @@ export const useBoardSubTaskEvaluation = (
 
 export const useDeleteBoard = (workspaceId: string) => {
   const queryClient = useQueryClient();
+  const clearBoard = useBoardStore((state) => state.clearActiveBoard);
 
   return useMutation({
     mutationFn: (boardId: string) => boardService.deteleBoard(boardId),
@@ -83,6 +84,8 @@ export const useDeleteBoard = (workspaceId: string) => {
       queryClient.invalidateQueries({
         queryKey: ["workspace", workspaceId],
       });
+      clearBoard();
+      localStorage.removeItem("active-board-storage");
     },
     onError: (error: unknown) => {
       const message = (

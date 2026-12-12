@@ -8,6 +8,7 @@ export interface CreateBoardDto extends Pick<
 > {
   memberIds?: string[];
   leaderId?: string | null;
+  ownerId?: string | null;
 }
 export interface Board {
   workspaceId: string;

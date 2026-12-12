@@ -28,13 +28,11 @@ const ContentMain = ({
   isMemberSidebarOpen,
   setIsMemberSidebarOpen,
 }: ContentMainProps) => {
-  const activeWorkspaceId =
-    useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
   const userCurrent = useAuthStore((state) => state.user);
   const userId = userCurrent?.id;
 
-  const { data: workspaceDetail, isLoading } =
-    useWorkspaceDetail(activeWorkspaceId);
+  const { data: workspaceDetail, isLoading } = useWorkspaceDetail(activeWorkspaceId);
 
   const members = workspaceDetail?.members;
   const { isOwn } = useWorkspacePermission(activeWorkspaceId);
@@ -45,11 +43,7 @@ const ContentMain = ({
   const [isModalOpenAssignedJobsSummary, setIsModalOpenAssignedJobsSummary] =
     useState(false);
 
-  const membersList = useMemo(
-    () => workspaceDetail?.members ?? [],
-    [workspaceDetail],
-  );
-  console.log("membersList", membersList);
+  const membersList = useMemo(() => workspaceDetail?.members ?? [], [workspaceDetail]);
 
   const filteredMembers = useMemo(() => {
     if (!searchQuery.trim()) return membersList;

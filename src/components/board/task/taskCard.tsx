@@ -158,8 +158,10 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
   const workspapceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
   const { isOwn } = useBoardPermission(boardId);
   const { isOwn: isOwnWorkspace } = useWorkspacePermission(workspapceId);
+
   const user = useSafeUser();
   const { isTaskLeader } = useTaskPermission(boardId, task.id);
+
   const { mutate: deleteTask, isPending: isPedingDeleteTask } = useDeleteTask(boardId);
   const { mutate: updateTask } = useUpdateTask(boardId);
 
@@ -168,6 +170,12 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
   const canDrag = isAssignee && !isLockedByOther;
 
   const memberTask = (task.members || []).map((t) => t.user);
+  const currentUserId = typeof user === "string" ? user : user?.id;
+
+  const isInTask = Boolean(
+    currentUserId &&
+    (task.members ?? []).some((m) => (m.userId ?? m.user?.id) === currentUserId),
+  );
 
   const { progress: progressValue, timeRemaining, isOverdue } = useRealtimeProgress(task);
 
@@ -353,6 +361,16 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 <div className="flex justify-between items-center text-[10px] text-slate-400">
                   ({task.isCompleted ? "Hoàn thành" : timeRemaining})
                 </div>
+                {isInTask &&
+                  (isTaskLeader ? (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                      Leader
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">
+                      Bạn
+                    </span>
+                  ))}
               </div>
               <div
                 onClick={(e) => {
@@ -392,6 +410,16 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
         {isExpanded && (
           <div className="space-y-2">
             <div ref={menuRef} className="absolute top-2 right-2 z-20">
+              {isInTask &&
+                (isTaskLeader ? (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                    Leader
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">
+                    Bạn
+                  </span>
+                ))}
               <button
                 type="button"
                 onClick={(e) => {
@@ -402,7 +430,6 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 className="p-1 hover:bg-slate-700/80 text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
                 <MoreVertical className="w-3.5 h-3.5" />
               </button>
-
               {isMenuOpen && (
                 <div
                   onMouseDown={(e) => e.stopPropagation()}
@@ -433,7 +460,6 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 </div>
               )}
             </div>
-
             {task.labels && task.labels.length > 0 && (
               <div className="flex gap-1.5 flex-wrap pr-6">
                 {task.labels.map((label) => (
@@ -446,7 +472,6 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 ))}
               </div>
             )}
-
             {/* 🟢 Inline Edit cho tiêu đề Task khi bấm Sửa tên */}
             {isEditingTitle ? (
               <div
@@ -475,7 +500,6 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 <TaskTooltipTitle title={task.title} className="max-w-[200px]" />
               </h4>
             )}
-
             <div className="space-y-1 pt-1">
               <div className="flex justify-between items-center text-[10px] text-slate-400">
                 <span>Tiến độ ({task.isCompleted ? "Hoàn thành" : timeRemaining})</span>
@@ -525,7 +549,6 @@ export function TaskCard({ task, isOverlay, lockedBy, onUpdatePriority }: Props)
                 />
               </div>
             </div>
-
             <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-700/40">
               <div className="flex items-center gap-2 relative">
                 <TaskPriorityDropdown

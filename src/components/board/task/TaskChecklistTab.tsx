@@ -271,6 +271,7 @@ export function TaskChecklistTab({ task, filterSource = "ALL" }: TaskChecklistTa
 
                 {/* Nội dung chính của từng sub-task */}
                 <TaskChecklistItem
+                  filter={filterSource}
                   item={item}
                   index={index}
                   task={task}
@@ -303,7 +304,8 @@ export function TaskChecklistTab({ task, filterSource = "ALL" }: TaskChecklistTa
       </div>
 
       {/* Ô thêm mục mới nhanh */}
-      {(isPermission || (isTaskLeader && filterSource !== "BOARD_REQUIRED")) && (
+      {((isBoardLeader && filterSource === "BOARD_REQUIRED") ||
+        (isTaskLeader && filterSource === "TASK_LEADER")) && (
         <form onSubmit={handleAddChecklist} className="pt-2 shrink-0 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-slate-400">

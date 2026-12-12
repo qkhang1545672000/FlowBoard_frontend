@@ -17,11 +17,7 @@ import {
 import { WorkspaceMember } from "@/types/workSpace";
 import UserAvatar from "../ui/UserAvatar";
 import { useAuthStore } from "@/store/useAuthStore";
-import {
-  useBoardDetail,
-  useCreateBoard,
-  useUpdateBoard,
-} from "@/hooks/useBoard";
+import { useBoardDetail, useCreateBoard, useUpdateBoard } from "@/hooks/useBoard";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { formatWorkspaceSlug } from "@/lib/took";
 import { WorkspaceRole, BoardMemberRole } from "@/types";
@@ -41,6 +37,11 @@ interface CreateBoardModalProps {
   boardToEdit?: BoardOverview | null;
 }
 
+const isWorkspaceLeaderRole = (role?: WorkspaceRole) => {
+  if (!role) return false;
+  return role === WorkspaceRole.LEADER_WORKSPACE;
+};
+
 export const CreateBoardModal = ({
   isOpen,
   onClose,
@@ -56,8 +57,7 @@ export const CreateBoardModal = ({
 
   const [searchMember, setSearchMember] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const workspaceId =
-    useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
+  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId) ?? "";
   const { mutate: createBoard, isPending: isCreating } = useCreateBoard();
   const { mutate: updateBoard, isPending: isUpdating } = useUpdateBoard(
     workspaceId,
@@ -67,88 +67,112 @@ export const CreateBoardModal = ({
   const { data: boardDetail, isLoading: isLoadingBoarDetail } = useBoardDetail(
     boardToEdit?.id,
     {
-      enabled: isOpen && !!boardToEdit?.id, // 👈 Chỉ gọi khi modal mở và có ID
+      enabled: isOpen && !!boardToEdit?.id,
     },
   );
   const user = useAuthStore((state) => state.user);
   const isLoading = isCreating || isUpdating || isLoadingBoarDetail;
   const modalRef = useRef<HTMLDivElement>(null);
-  console.log("workspaceMembersss", workspaceMembers);
+
   const isEditing = Boolean(boardToEdit);
 
-  // Kết hợp thông tin từ workspaceMembers và boardDetail.members để không bị thiếu dữ liệu
   const allAvailableMembers = useMemo(() => {
     const map = new Map<string, WorkspaceMember>();
-
-    // Thêm từ workspaceMembers trước
     workspaceMembers.forEach((m) => {
       if (m.user?.id) map.set(m.user.id, m);
     });
-    console.log("boardDetail?.memberss", boardDetail?.members);
-    // Fallback: Thêm từ boardDetail.members nếu component cha chưa truyền đủ workspaceMembers
-
     return Array.from(map.values());
-  }, [workspaceMembers, boardDetail, workspaceId]);
-  console.log("allAvailableMembersssss", allAvailableMembers);
-  // Tìm WorkspaceOwner tương ứng
-  const currentWorkspaceMember = allAvailableMembers.find(
-    (m) => (user?.id && m.user.id === user.id) || m.id === currentUserId,
+  }, [workspaceMembers]);
+
+  const currentWorkspaceMember = useMemo(
+    () =>
+      allAvailableMembers.find(
+        (m) => (user?.id && m.user.id === user.id) || m.id === currentUserId,
+      ),
+    [allAvailableMembers, user?.id, currentUserId],
   );
 
-  const workspaceOwner =
-    allAvailableMembers.find((m) => m.role === WorkspaceRole.OWNER) ||
-    currentWorkspaceMember;
+  const workspaceOwner = useMemo(
+    () =>
+      allAvailableMembers.find((m) => m.role === WorkspaceRole.OWNER) ||
+      currentWorkspaceMember,
+    [allAvailableMembers, currentWorkspaceMember],
+  );
+
+  // Danh sách các thành viên giữ vai trò workspace_leader (mặc định được chọn & không thể bỏ chọn)
+  const lockedUserIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (workspaceOwner?.user?.id) {
+      ids.add(workspaceOwner.user.id);
+    }
+    allAvailableMembers.forEach((m) => {
+      if (m.user?.id && isWorkspaceLeaderRole(m.role)) {
+        ids.add(m.user.id);
+      }
+    });
+    return ids;
+  }, [allAvailableMembers, workspaceOwner]);
+
+  const isLockedMember = (userId?: string) => {
+    if (!userId) return false;
+    return lockedUserIds.has(userId);
+  };
 
   // Khởi tạo dữ liệu khi mở modal (Tạo mới hoặc Chỉnh sửa)
   useEffect(() => {
-    if (isOpen) {
-      if (isEditing && boardToEdit) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setTitle(boardDetail?.title || boardToEdit.title || "");
-        setDescription(
-          boardDetail?.description || boardToEdit.description || "",
-        );
+    if (!isOpen) return;
 
-        const initialMap = new Map<string, { isLeader: boolean }>();
+    if (isEditing && boardToEdit) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTitle(boardDetail?.title || boardToEdit.title || "");
+      setDescription(boardDetail?.description || boardToEdit.description || "");
 
-        if (boardDetail?.members && boardDetail.members.length > 0) {
-          boardDetail.members.forEach((m: any) => {
-            const userId = m.user?.id || m.userId;
-            const isLeader =
-              m.role === BoardMemberRole.OWNER ||
-              m.role === BoardMemberRole.BOARD_LEADER ||
-              m.role === "LEADER" ||
-              m.role === "OWNER";
+      const initialMap = new Map<string, { isLeader: boolean }>();
 
-            if (userId) {
-              initialMap.set(userId, { isLeader });
-            }
-          });
-        }
+      if (boardDetail?.members && boardDetail.members.length > 0) {
+        boardDetail.members.forEach((m: any) => {
+          const userId = m.user?.id || m.userId;
+          const isLeader =
+            m.role === BoardMemberRole.OWNER ||
+            m.role === BoardMemberRole.BOARD_LEADER ||
+            m.role === "LEADER" ||
+            m.role === "OWNER";
 
-        if (workspaceOwner && !initialMap.has(workspaceOwner.user.id)) {
-          initialMap.set(workspaceOwner.user.id, { isLeader: false });
-        }
-
-        setSelectedMembersMap(initialMap);
-      } else if (workspaceOwner) {
-        setTitle("");
-        setDescription("");
-        setSelectedMembersMap(
-          new Map([[workspaceOwner.user.id, { isLeader: true }]]),
-        );
+          if (userId) {
+            initialMap.set(userId, { isLeader });
+          }
+        });
       }
-    }
-  }, [isOpen, boardToEdit, boardDetail, workspaceOwner, isEditing]);
 
-  // Đóng modal khi click ra ngoài
+      // Đảm bảo workspace_owner và các workspace_leader luôn có mặt mặc định
+      lockedUserIds.forEach((userId) => {
+        if (!initialMap.has(userId)) {
+          initialMap.set(userId, { isLeader: false });
+        }
+      });
+
+      setSelectedMembersMap(initialMap);
+    } else if (workspaceOwner) {
+      setTitle("");
+      setDescription("");
+
+      const initialMap = new Map<string, { isLeader: boolean }>();
+      lockedUserIds.forEach((userId) => {
+        initialMap.set(userId, {
+          isLeader: userId === workspaceOwner.user.id,
+        });
+      });
+
+      setSelectedMembersMap(initialMap);
+    }
+  }, [isOpen, boardToEdit, boardDetail, workspaceOwner, isEditing, lockedUserIds]);
+
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
       onClose();
     }
   };
 
-  // Click ra ngoài để đóng menu ba chấm
   useEffect(() => {
     const handleClickOutsideMenu = () => setOpenMenuId(null);
     if (openMenuId) {
@@ -162,7 +186,7 @@ export const CreateBoardModal = ({
   if (!isOpen) return null;
 
   const toggleMember = (id: string) => {
-    if (workspaceOwner && id === workspaceOwner.user?.id) return;
+    if (isLockedMember(id)) return;
 
     setSelectedMembersMap((prev) => {
       const newMap = new Map(prev);
@@ -175,18 +199,18 @@ export const CreateBoardModal = ({
     });
   };
 
+  // Chọn 1 member làm board_leader -> leader cũ tự động trở về member thường
   const toggleLeaderRole = (id: string) => {
     setSelectedMembersMap((prev) => {
       const newMap = new Map(prev);
       const current = newMap.get(id);
-
       if (!current) return prev;
 
       if (current.isLeader) {
         newMap.set(id, { isLeader: false });
       } else {
-        newMap.forEach((_, key) => {
-          newMap.set(key, { isLeader: key === id });
+        newMap.forEach((val, key) => {
+          newMap.set(key, { ...val, isLeader: key === id });
         });
       }
       return newMap;
@@ -203,9 +227,7 @@ export const CreateBoardModal = ({
       m.user?.email?.toLowerCase().includes(searchMember.toLowerCase()),
   );
 
-  const selectedMembersList: SelectedMemberData[] = Array.from(
-    selectedMembersMap.keys(),
-  )
+  const selectedMembersList: SelectedMemberData[] = Array.from(selectedMembersMap.keys())
     .map((id) => {
       const member = allAvailableMembers.find((m) => m.user.id === id);
       const isLeader = selectedMembersMap.get(id)?.isLeader || false;
@@ -234,7 +256,15 @@ export const CreateBoardModal = ({
       );
     } else {
       createBoard(
-        { title, description, slug, memberIds, leaderId, workspaceId },
+        {
+          title,
+          description,
+          slug,
+          memberIds,
+          leaderId,
+          workspaceId,
+          ownerId: workspaceOwner?.user.id,
+        },
         {
           onSuccess: () => {
             onClose();
@@ -243,6 +273,7 @@ export const CreateBoardModal = ({
       );
     }
   };
+
   if (isLoading) {
     return (
       <LoadingModal
@@ -252,15 +283,14 @@ export const CreateBoardModal = ({
       />
     );
   }
+
   return (
     <div
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
-    >
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
       <div
         ref={modalRef}
-        className="bg-slate-950 border border-slate-800 rounded-2xl w-full max-w-5xl h-[85vh] max-h-[700px] flex flex-col shadow-2xl overflow-hidden text-slate-200"
-      >
+        className="bg-slate-950 border border-slate-800 rounded-2xl w-full max-w-5xl h-[85vh] max-h-[700px] flex flex-col shadow-2xl overflow-hidden text-slate-200">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0 bg-slate-900/50">
           <div className="flex items-center gap-2.5">
@@ -280,8 +310,7 @@ export const CreateBoardModal = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          >
+            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -337,6 +366,8 @@ export const CreateBoardModal = ({
                     {selectedMembersList.map(({ member, isLeader }) => {
                       const isWorkspaceOwner =
                         member.user.id === workspaceOwner?.user?.id;
+                      const isWsLeader = isWorkspaceLeaderRole(member.role);
+                      const locked = isLockedMember(member.user.id);
 
                       return (
                         <div
@@ -344,11 +375,10 @@ export const CreateBoardModal = ({
                           className={`relative flex items-center justify-between p-2.5 rounded-xl border transition-all ${
                             isLeader
                               ? "bg-amber-500/10 border-amber-500/40 shadow-sm"
-                              : isWorkspaceOwner
+                              : locked
                                 ? "bg-indigo-950/30 border-indigo-500/30 shadow-sm"
                                 : "bg-slate-900/70 border-slate-800/80"
-                          }`}
-                        >
+                          }`}>
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="relative shrink-0">
                               <UserAvatar name={member.user.name} type="chat" />
@@ -363,13 +393,17 @@ export const CreateBoardModal = ({
                                 </p>
                                 {isWorkspaceOwner && (
                                   <span className="text-[10px] font-medium px-1.5 py-0.2 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded shrink-0 flex items-center gap-0.5">
-                                    <ShieldCheck className="w-2.5 h-2.5" />{" "}
-                                    Owner
+                                    <ShieldCheck className="w-2.5 h-2.5" /> Owner
+                                  </span>
+                                )}
+                                {!isWorkspaceOwner && isWsLeader && (
+                                  <span className="text-[10px] font-medium px-1.5 py-0.2 bg-sky-500/20 text-sky-300 border border-sky-500/30 rounded shrink-0">
+                                    WS Leader
                                   </span>
                                 )}
                                 {isLeader && (
                                   <span className="text-[10px] font-bold px-1.5 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded shrink-0">
-                                    Leader
+                                    Đội trưởng
                                   </span>
                                 )}
                               </div>
@@ -393,36 +427,24 @@ export const CreateBoardModal = ({
                                   openMenuId === member.id
                                     ? "bg-slate-800 text-white"
                                     : "text-slate-400 hover:text-white hover:bg-slate-800"
-                                }`}
-                              >
+                                }`}>
                                 <MoreVertical className="w-3.5 h-3.5" />
                               </button>
 
                               {openMenuId === member.id && (
                                 <div
                                   className="absolute right-0 top-full mt-1 w-44 bg-slate-900 border border-slate-800 rounded-xl shadow-xl z-20 py-1"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
+                                  onClick={(e) => e.stopPropagation()}>
                                   <button
                                     type="button"
-                                    disabled={
-                                      !isLeader && currentLeaderId !== undefined
-                                    }
                                     onClick={() => {
                                       toggleLeaderRole(member.user.id);
                                       setOpenMenuId(null);
                                     }}
-                                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors ${
-                                      !isLeader && currentLeaderId !== undefined
-                                        ? "opacity-40 cursor-not-allowed text-slate-500"
-                                        : "hover:bg-slate-800 text-slate-200"
-                                    }`}
-                                  >
+                                    className="w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors hover:bg-slate-800 text-slate-200">
                                     <span className="flex items-center gap-1.5">
                                       <Crown className="w-3.5 h-3.5 text-amber-400" />
-                                      {isLeader
-                                        ? "Bỏ Đội trưởng"
-                                        : "Chọn Đội trưởng"}
+                                      {isLeader ? "Bỏ Đội trưởng" : "Chọn Đội trưởng"}
                                     </span>
                                     {isLeader && (
                                       <Check className="w-3 h-3 text-amber-400" />
@@ -432,11 +454,14 @@ export const CreateBoardModal = ({
                               )}
                             </div>
 
-                            {isWorkspaceOwner ? (
+                            {locked ? (
                               <span
                                 className="p-1 text-slate-500"
-                                title="Chủ sở hữu Workspace (Cố định)"
-                              >
+                                title={
+                                  isWorkspaceOwner
+                                    ? "Chủ sở hữu Workspace (Mặc định & cố định)"
+                                    : "Leader của Workspace (Mặc định & cố định)"
+                                }>
                                 <Lock className="w-3.5 h-3.5" />
                               </span>
                             ) : (
@@ -444,8 +469,7 @@ export const CreateBoardModal = ({
                                 type="button"
                                 onClick={() => toggleMember(member.user.id)}
                                 className="p-1 hover:bg-slate-800 text-slate-400 hover:text-rose-400 rounded-lg transition-colors"
-                                title="Xóa khỏi board"
-                              >
+                                title="Xóa khỏi board">
                                 <X className="w-3.5 h-3.5" />
                               </button>
                             )}
@@ -457,9 +481,7 @@ export const CreateBoardModal = ({
                 ) : (
                   <div className="h-full border border-dashed border-slate-800/80 rounded-2xl flex flex-col items-center justify-center p-6 text-slate-500 text-center">
                     <Users className="w-8 h-8 mb-2 opacity-40 text-indigo-400" />
-                    <p className="text-xs font-medium">
-                      Chưa chọn thành viên nào
-                    </p>
+                    <p className="text-xs font-medium">Chưa chọn thành viên nào</p>
                   </div>
                 )}
               </div>
@@ -488,23 +510,21 @@ export const CreateBoardModal = ({
               {filteredWorkspaceMembers.length > 0 ? (
                 filteredWorkspaceMembers.map((member) => {
                   const isSelected = selectedMembersMap.has(member.user.id);
-                  const isWorkspaceOwner =
-                    member.user.id === workspaceOwner?.user?.id;
+                  const isWorkspaceOwner = member.user.id === workspaceOwner?.user?.id;
+                  const isWsLeader = isWorkspaceLeaderRole(member.role);
+                  const locked = isLockedMember(member.user.id);
 
                   return (
                     <div
                       key={member.id}
-                      onClick={() =>
-                        !isWorkspaceOwner && toggleMember(member.user.id)
-                      }
+                      onClick={() => !locked && toggleMember(member.user.id)}
                       className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
-                        isWorkspaceOwner
-                          ? "bg-indigo-950/20 border-indigo-500/30 opacity-75 cursor-not-allowed"
+                        locked
+                          ? "bg-indigo-950/20 border-indigo-500/30 opacity-85 cursor-not-allowed"
                           : isSelected
                             ? "bg-indigo-600/15 border-indigo-500/50 text-white cursor-pointer"
                             : "bg-slate-900/60 border-slate-800/80 text-slate-300 hover:border-slate-700 hover:bg-slate-900 cursor-pointer"
-                      }`}
-                    >
+                      }`}>
                       <div className="flex items-center gap-3 min-w-0">
                         <UserAvatar name={member.user.name} type="chat" />
                         <div className="truncate">
@@ -513,6 +533,11 @@ export const CreateBoardModal = ({
                             {isWorkspaceOwner && (
                               <span className="text-[10px] text-indigo-400 font-normal">
                                 (Owner)
+                              </span>
+                            )}
+                            {!isWorkspaceOwner && isWsLeader && (
+                              <span className="text-[10px] text-sky-400 font-normal">
+                                (WS Leader)
                               </span>
                             )}
                           </p>
@@ -527,8 +552,7 @@ export const CreateBoardModal = ({
                           isSelected
                             ? "bg-indigo-600 border-indigo-500 text-white"
                             : "border-slate-700 bg-slate-950 text-transparent"
-                        }`}
-                      >
+                        }`}>
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
                     </div>
@@ -548,16 +572,14 @@ export const CreateBoardModal = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-all"
-          >
+            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">
             Hủy
           </button>
           <button
             type="button"
             onClick={handleSubmit}
             disabled={!title.trim() || isCreating || isUpdating}
-            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-indigo-600/20"
-          >
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-indigo-600/20">
             {isEditing ? "Lưu thay đổi" : "Tạo Board"}
           </button>
         </div>

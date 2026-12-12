@@ -35,9 +35,10 @@ import {
   useReviewSubTask,
   useUpdateSubTaskStatus,
 } from "@/hooks/useSubTask";
-
+export type ChecklistSourceFilter = "ALL" | "TASK_LEADER" | "BOARD_REQUIRED";
 interface TaskChecklistItemProps {
   item: SubTaskItem;
+  filter?: ChecklistSourceFilter;
   index: number;
   task: Task;
   fileCount?: number;
@@ -81,6 +82,7 @@ export function TaskChecklistItem({
   onReviewSubTask,
   onUpdateAssignee,
   onSaveDates,
+  filter,
   onDelete,
 }: TaskChecklistItemProps) {
   const queryClient = useQueryClient();
@@ -358,28 +360,30 @@ export function TaskChecklistItem({
           )}
 
           {/* Người nhận việc hiện tại hoặc task_leader / cấp cao hơn mới bấm Yêu cầu đánh giá */}
-          {!isPassed && canRequestReview && isAssignee && (
-            <button
-              type="button"
-              onClick={handleReviewClick}
-              title={
-                isWaitingReview
-                  ? "Đã gửi đánh giá (nhấn để hủy yêu cầu đánh giá)"
-                  : isFailed
-                    ? "Sub-task chưa đạt — nhấn để gửi lại yêu cầu đánh giá"
-                    : "Gửi yêu cầu đánh giá công việc con"
-              }
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg border transition-colors ${
-                isWaitingReview
-                  ? "bg-sky-500/20 text-sky-300 border-sky-500/40 hover:bg-sky-500/30 font-medium"
-                  : isFailed
-                    ? "bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500/25 font-medium"
-                    : "bg-indigo-600/20 text-indigo-300 border-indigo-500/40 hover:bg-indigo-600/35 font-medium"
-              }`}>
-              <Send className="w-3 h-3" />
-              <span>{isWaitingReview ? "Đã gửi đánh giá" : "Yêu cầu đánh giá"}</span>
-            </button>
-          )}
+          {!isPassed &&
+            canRequestReview &&
+            (isAssignee || (!isAssignee && isTaskLeader) || isBoardLeader) && (
+              <button
+                type="button"
+                onClick={handleReviewClick}
+                title={
+                  isWaitingReview
+                    ? "Đã gửi đánh giá (nhấn để hủy yêu cầu đánh giá)"
+                    : isFailed
+                      ? "Sub-task chưa đạt — nhấn để gửi lại yêu cầu đánh giá"
+                      : "Gửi yêu cầu đánh giá công việc con"
+                }
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg border transition-colors ${
+                  isWaitingReview
+                    ? "bg-sky-500/20 text-sky-300 border-sky-500/40 hover:bg-sky-500/30 font-medium"
+                    : isFailed
+                      ? "bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500/25 font-medium"
+                      : "bg-indigo-600/20 text-indigo-300 border-indigo-500/40 hover:bg-indigo-600/35 font-medium"
+                }`}>
+                <Send className="w-3 h-3" />
+                <span>{isWaitingReview ? "Đã gửi đánh giá" : "Yêu cầu đánh giá"}</span>
+              </button>
+            )}
 
           {/* Nút mở Modal File đính kèm */}
           {onOpenFiles && (
@@ -401,7 +405,7 @@ export function TaskChecklistItem({
           )}
 
           {/* Người được giao (có thể null khi giao cho phạm vi Task, chờ phân công) */}
-          {isPermission ? (
+          {isTaskLeader && filter !== "BOARD_REQUIRED" && (
             <div className="relative">
               <button
                 type="button"
@@ -435,13 +439,6 @@ export function TaskChecklistItem({
                   coords={activeAssigneeDropdown.coords}
                 />
               )}
-            </div>
-          ) : (
-            <div
-              className={`flex items-center gap-1 bg-slate-900/80 px-2 py-1 rounded-lg border border-slate-700/60 ${
-                item.assignee ? "text-indigo-400 font-medium" : "text-slate-400"
-              }`}>
-              <span>{item.assignee?.name || "Chưa giao"}</span>
             </div>
           )}
 
@@ -508,7 +505,7 @@ export function TaskChecklistItem({
       </div>
 
       {/* Khối nhập nhận xét & nút Pass / Fail: hiển thị khi là người duyệt và đang chờ đánh giá */}
-      {canReviewSubTask && isWaitingReview && (
+      {isTaskLeader && isWaitingReview && (
         <div
           className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 px-2.5 py-2 rounded-lg bg-slate-900/75 border border-slate-700/70"
           onClick={(e) => e.stopPropagation()}>
@@ -610,7 +607,7 @@ export function TaskChecklistItem({
             </div>
           </div>
 
-          {canReviewSubTask && !isWaitingReview && !isEditingFeedback && (
+          {isBoardLeader && !isWaitingReview && !isEditingFeedback && (
             <button
               type="button"
               onClick={(e) => {
